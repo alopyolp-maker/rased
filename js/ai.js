@@ -292,23 +292,34 @@ export async function fetchModels(settings) {
   return list.map((m) => (typeof m === 'string' ? m : m && (m.id || m.name))).filter(Boolean);
 }
 
+const NETWORK_ERROR =
+  'تعذّر الوصول إلى المزوّد من المتصفح. تحقق من الإنترنت ومن عنوان الخدمة. غالباً سياسة CORS تمنع الطلب من المتصفح؛ في هذه الحالة استخدم تطبيق أندرويد (APK) أو شغّل الخادم المحلي.';
+
+async function postJson(url, headers, body) {
+  try {
+    return await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+  } catch {
+    throw new Error(NETWORK_ERROR);
+  }
+}
+
 async function askOpenAI(state, settings) {
   const { url } = resolveEndpoint({ ...settings, format: 'openai' });
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
+  const res = await postJson(
+    url,
+    {
       'Content-Type': 'application/json',
       Authorization: 'Bearer ' + (settings.apiKey || '').trim(),
     },
-    body: JSON.stringify({
+    {
       model: (settings.model || '').trim(),
       temperature: 0.3,
       messages: [
         { role: 'system', content: AI_SYSTEM_PROMPT },
         { role: 'user', content: buildContextText(state) },
       ],
-    }),
-  });
+    }
+  );
   if (!res.ok) {
     throw new Error(`فشل الطلب (HTTP ${res.status}). تحقق من المفتاح واسم النموذج. ${await readError(res)}`);
   }
@@ -321,23 +332,23 @@ async function askOpenAI(state, settings) {
 async function askAnthropic(state, settings) {
   const { url } = resolveEndpoint({ ...settings, format: 'anthropic' });
   const key = (settings.apiKey || '').trim();
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
+  const res = await postJson(
+    url,
+    {
       'Content-Type': 'application/json',
       'x-api-key': key,
       Authorization: 'Bearer ' + key,
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true',
     },
-    body: JSON.stringify({
+    {
       model: (settings.model || '').trim(),
       max_tokens: 1400,
       temperature: 0.3,
       system: AI_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: buildContextText(state) }],
-    }),
-  });
+    }
+  );
   if (!res.ok) {
     throw new Error(`فشل الطلب (HTTP ${res.status}). تحقق من المفتاح واسم النموذج. ${await readError(res)}`);
   }
@@ -349,6 +360,50 @@ async function askAnthropic(state, settings) {
         .join('\n')
     : '';
   if (!out) throw new Error('لم يرجع المزوّد أي نص.');
+  return out;
+}
+
+export async function testRemoteAI(settings) {
+  const base = (settings.baseUrl || '').trim();
+  const model = (settings.model || '').trim();
+  const key = (settings.apiKey || '').trim();
+  if (!base) throw new Error('أدخل عنوان الخدمة (Base URL) أولاً.');
+  if (!model) throw new Error('أدخل اسم النموذج أولاً.');
+  if (!key) throw new Error('أدخل المفتاح (API Key) أولاً.');
+  const format = settings.format === 'anthropic' ? 'anthropic' : 'openai';
+  const { url } = resolveEndpoint({ ...settings, format });
+  const headers =
+    format === 'anthropic'
+      ? {
+          'Content-Type': 'application/json',
+          'x-api-key': key,
+          Authorization: 'Bearer ' + key,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        }
+      : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+  const body = {
+    model,
+    max_tokens: 16,
+    messages: [{ role: 'user', content: 'اكتب كلمة: متصل' }],
+  };
+  const res = await postJson(url, headers, body);
+  if (!res.ok) {
+    throw new Error(`فشل الاتصال (HTTP ${res.status}). تحقق من المفتاح واسم النموذج. ${await readError(res)}`);
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error('رد غير مفهوم من المزوّد.');
+  }
+  const out =
+    format === 'anthropic'
+      ? Array.isArray(data && data.content)
+        ? data.content.filter((c) => c && c.type === 'text').map((c) => c.text).join(' ')
+        : ''
+      : (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+  if (!out) throw new Error('اتصل المزوّد لكنه لم يرجع نصاً. تحقق من اسم النموذج.');
   return out;
 }
 

@@ -1,5 +1,6 @@
 // Service Worker لتشغيل التطبيق دون إنترنت بعد أول فتح.
-const CACHE = 'rased-v1';
+// نستخدم الشبكة أولاً حتى تصل تحديثات التطبيق فوراً، وعند انقطاع الإنترنت نعرض النسخة المحفوظة.
+const CACHE = 'rased-v3';
 
 const ASSETS = [
   './',
@@ -23,7 +24,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(ASSETS))
+      .then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -46,21 +47,20 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => {
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req).then((cached) => {
           if (cached) return cached;
           if (req.mode === 'navigate') return caches.match('./index.html');
           return undefined;
-        });
-      return cached || network;
-    })
+        })
+      )
   );
 });

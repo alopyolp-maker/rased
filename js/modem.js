@@ -60,11 +60,11 @@ export function initModem({ state, save, toast }) {
   function setAgent(online) {
     agentOnline = online;
     const b = $('#agentBadge');
-    b.textContent = online ? 'الوكيل المحلي متاح' : 'الوكيل المحلي غير متاح';
+    b.textContent = online ? 'الوكيل المحلي متاح' : 'الاكتشاف المباشر غير متاح على الرابط العام';
     b.className = 'badge ' + (online ? 'good' : 'warn');
     $('#agentNote').innerHTML = online
       ? 'التطبيق يعمل محلياً دون إنترنت. الاكتشاف والقراءة والتطبيق التلقائي جاهزة. تأكد أن جهازك متصل بشبكة المودم (كابل أو واي فاي).'
-      : 'لتشغيل الاكتشاف وقراءة الإعدادات والتطبيق التلقائي: شغّل <code dir="ltr">node server.mjs</code> في مجلد التطبيق ثم افتح <code dir="ltr">http://localhost:3000</code>. بقية المعالج (الخطة والسكربت والخطوات) تعمل الآن دون إنترنت.';
+      : 'معالج الإعداد (الخطة وسكربت OpenWrt وخطوات كل مودم) يعمل الآن في الأسفل دون إنترنت. أما اكتشاف المودم وقراءة إعداداته وتطبيق الخطة فتحدث من جهازك المتصل بشبكة المودم عبر تشغيل <code dir="ltr">node server.mjs</code> ثم فتح <code dir="ltr">http://localhost:3000</code>؛ المتصفح على رابط عام لا يستطيع الوصول إلى العناوين المحلية للمودم.';
     $('#btnDiscoverModem').disabled = !online;
     $('#btnProbeModem').disabled = !online;
     $('#btnReadModem').disabled = !online;
@@ -516,8 +516,13 @@ export function initModem({ state, save, toast }) {
     renderPlan();
   }
 
-  // فحص الوكيل المحلي (يعمل دون إنترنت: الطلب محلي بالكامل)
-  api('/api/health')
-    .then(() => setAgent(true))
-    .catch(() => setAgent(false));
+  // فحص الوكيل المحلي (يعمل دون إنترنت: الطلب محلي بالكامل).
+  // عبر GitHub Pages (https) لا يوجد خادم، لذلك لا نرسل طلباً سيفشل.
+  if (location.protocol === 'http:') {
+    api('/api/health')
+      .then(() => setAgent(true))
+      .catch(() => setAgent(false));
+  } else {
+    setAgent(false);
+  }
 }

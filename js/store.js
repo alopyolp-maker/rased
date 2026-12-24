@@ -6,7 +6,7 @@ export function defaultState() {
     wifi: { networks: [] },
     room: { findings: {}, unknownDevices: [] },
     modem: { checks: {}, gateway: null, plan: null },
-    ai: { settings: { preset: 'coarena-openai', format: 'openai', baseUrl: '', model: '', apiKey: '' }, report: null },
+    ai: { settings: { preset: 'coarena-openai', format: 'openai', baseUrl: 'https://coarena.ai/api/v1', model: 'gpt-6-1-sol', apiKey: '' }, report: null },
   };
 }
 

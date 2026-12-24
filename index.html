@@ -292,52 +292,52 @@
         <div id="aiReport" class="report"><div class="empty">اضغط «تحليل النتائج» لإنشاء التقرير.</div></div>
       </div>
 
-      <div class="card">
+      <div class="card ai-setup" id="aiSetupCard">
         <div class="card-head">
-          <h3>محرك ذكاء اصطناعي خارجي (اختياري)</h3>
+          <h3>إعداد الذكاء الاصطناعي — أضف مفتاح API</h3>
           <div class="row">
-            <span class="badge" id="aiServerBadge">مزوّد الخادم: غير مهيأ</span>
-            <span class="badge" id="aiCfgStatus">غير مهيأ</span>
+            <span class="badge" id="aiCfgStatus">أدخل مفتاح API</span>
+            <span class="badge hidden" id="aiServerBadge">مزوّد الخادم: غير مهيأ</span>
           </div>
         </div>
-        <p class="muted small">يدعم صيغتين: OpenAI (chat/completions) وAnthropic (messages). اختر مزوّداً جاهزاً ثم أدخل المفتاح. يبقى المفتاح في متصفحك فقط ولا يُحفظ في ملفات المشروع. قد تمنع بعض الخدمات الطلبات من المتصفح بسبب سياسة CORS؛ في هذه الحالة استخدم مزوّد الخادم المحلي.</p>
-        <details id="aiSettingsBox">
-          <summary>إعدادات المزوّد</summary>
-          <div class="form-grid">
-            <label>المزوّد الجاهز
-              <select id="aiPreset">
-                <option value="coarena-openai">Coarena — متوافق مع OpenAI</option>
-                <option value="coarena-anthropic">Coarena — متوافق مع Anthropic</option>
-                <option value="grok-anthropic">100miliongrok — متوافق مع Anthropic</option>
-                <option value="openai">OpenAI الرسمي</option>
-                <option value="custom">مخصص</option>
-              </select>
-            </label>
-            <label>صيغة الواجهة
-              <select id="aiFormat">
-                <option value="openai">OpenAI (chat/completions)</option>
-                <option value="anthropic">Anthropic (messages)</option>
-              </select>
-            </label>
-            <label>عنوان الخدمة (Base URL)
-              <input id="aiBaseUrl" type="url" placeholder="https://coarena.ai/api/v1" dir="ltr">
-            </label>
-            <label>اسم النموذج
-              <input id="aiModel" list="aiModelList" placeholder="جلب النماذج أو اكتب الاسم" dir="ltr" autocomplete="off">
-              <datalist id="aiModelList"></datalist>
-            </label>
-            <label>المفتاح (API Key)
-              <input id="aiKey" type="password" placeholder="الصق مفتاحك هنا" dir="ltr" autocomplete="off">
-            </label>
-            <div class="form-actions">
-              <button class="btn small ghost" id="btnLoadModels" type="button">جلب النماذج المتاحة</button>
-              <button class="btn small primary" id="btnSaveAi" type="button">حفظ</button>
-              <button class="btn small primary" id="btnAnalyzeRemote" type="button">تحليل بالذكاء الاصطناعي الخارجي</button>
-              <button class="btn small ghost" id="btnAnalyzeServer" type="button">تحليل عبر مزوّد الخادم المحلي</button>
-            </div>
-          </div>
-          <p class="muted small">لاستخدام المزوّد دون إدخال المفتاح في المتصفح: شغّل <code dir="ltr">node server.mjs</code> مع متغيرات البيئة <code dir="ltr">RASED_AI_FORMAT</code> و<code dir="ltr">RASED_AI_BASE_URL</code> و<code dir="ltr">RASED_AI_MODEL</code> و<code dir="ltr">RASED_AI_KEY</code>، أو استخدم <code dir="ltr">ANTHROPIC_AUTH_TOKEN</code> و<code dir="ltr">ANTHROPIC_BASE_URL</code> و<code dir="ltr">ANTHROPIC_MODEL</code>. لا تُحفظ المفاتيح في ملفات المشروع.</p>
-        </details>
+        <p class="muted small">اختر المزوّد الجاهز، ثم الصق مفتاح API في الخانة التالية واضغط «حفظ». يدعم التطبيق صيغتين: OpenAI (chat/completions) وAnthropic (messages). يبقى المفتاح على جهازك فقط، ولا يُرسل إلا إلى المزوّد الذي اخترته.</p>
+        <div class="form-grid">
+          <label>1. المزوّد الجاهز
+            <select id="aiPreset">
+              <option value="coarena-openai">Coarena — متوافق مع OpenAI</option>
+              <option value="coarena-anthropic">Coarena — متوافق مع Anthropic</option>
+              <option value="grok-anthropic">100miliongrok — متوافق مع Anthropic</option>
+              <option value="openai">OpenAI الرسمي</option>
+              <option value="custom">مخصص</option>
+            </select>
+          </label>
+          <label>2. المفتاح (API Key)
+            <input id="aiKey" type="password" placeholder="الصق مفتاح API هنا" dir="ltr" autocomplete="off">
+          </label>
+          <label>3. اسم النموذج
+            <input id="aiModel" list="aiModelList" placeholder="جلب النماذج أو اكتب الاسم" dir="ltr" autocomplete="off">
+            <datalist id="aiModelList"></datalist>
+          </label>
+          <label>صيغة الواجهة
+            <select id="aiFormat">
+              <option value="openai">OpenAI (chat/completions)</option>
+              <option value="anthropic">Anthropic (messages)</option>
+            </select>
+          </label>
+          <label class="span-2">عنوان الخدمة (Base URL)
+            <input id="aiBaseUrl" type="url" placeholder="https://coarena.ai/api/v1" dir="ltr">
+          </label>
+        </div>
+        <div class="form-actions">
+          <button class="btn small primary" id="btnSaveAi" type="button">حفظ الإعدادات</button>
+          <button class="btn small ghost" id="btnLoadModels" type="button">جلب النماذج المتاحة</button>
+          <button class="btn small ghost" id="btnTestAi" type="button">اختبار الاتصال</button>
+        </div>
+        <div id="aiTestOut" class="results"></div>
+        <div class="form-actions">
+          <button class="btn primary" id="btnAnalyzeRemote" type="button">تحليل بالذكاء الاصطناعي الخارجي</button>
+          <button class="btn ghost hidden" id="btnAnalyzeServer" type="button">تحليل عبر مزوّد الخادم المحلي</button>
+        </div>
         <p class="muted small" id="aiServerNote"></p>
         <div id="aiRemoteOut" class="report"><div class="empty">لم يُستخدم مزوّد خارجي بعد.</div></div>
       </div>

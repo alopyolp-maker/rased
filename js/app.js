@@ -17,7 +17,7 @@ import {
   sampleVideo,
   captureSnapshot,
 } from './room.js';
-import { analyzeLocal, reportToText, askRemoteAI, buildContextText, fetchModels, AI_PRESETS } from './ai.js';
+import { analyzeLocal, reportToText, askRemoteAI, testRemoteAI, buildContextText, fetchModels, AI_PRESETS } from './ai.js';
 import { initModem } from './modem.js';
 
 const state = loadState();
@@ -520,48 +520,102 @@ function renderAiReport() {
   box.innerHTML = reportHtml(report);
 }
 
-function renderAiSettings() {
-  const s = state.ai.settings || {};
-  $('#aiPreset').value = AI_PRESETS[s.preset] ? s.preset : 'custom';
-  $('#aiFormat').value = s.format === 'anthropic' ? 'anthropic' : 'openai';
-  $('#aiBaseUrl').value = s.baseUrl || '';
-  $('#aiModel').value = s.model || '';
-  $('#aiKey').value = s.apiKey || '';
-  const ready = !!(s.baseUrl && s.model && s.apiKey);
-  const badge = $('#aiCfgStatus');
-  badge.textContent = ready ? 'مهيأ' : 'غير مهيأ';
-  badge.className = 'badge ' + (ready ? 'good' : '');
+function currentAiSettings() {
+  return {
+    preset: $('#aiPreset').value,
+    format: $('#aiFormat').value,
+    baseUrl: $('#aiBaseUrl').value.trim(),
+    model: $('#aiModel').value.trim(),
+    apiKey: $('#aiKey').value.trim(),
+  };
 }
 
-let serverAi = { configured: false, format: '', baseUrl: '', model: '' };
-
-async function refreshServerAi() {
-  try {
-    const res = await fetch('/api/ai/config', { cache: 'no-store' });
-    const data = await res.json();
-    if (!data || !data.ok) return;
-    serverAi = data;
-    const badge = $('#aiServerBadge');
-    badge.textContent = data.configured ? 'مزوّد الخادم: ' + data.model : 'مزوّد الخادم: غير مهيأ';
-    badge.className = 'badge ' + (data.configured ? 'good' : '');
-    const btn = $('#btnAnalyzeServer');
-    btn.disabled = !data.configured;
-    $('#aiServerNote').textContent = data.configured
-      ? `مزوّد الخادم المحلي مهيأ (${data.format === 'anthropic' ? 'Anthropic' : 'OpenAI'} — ${data.model}). الزر يحلل دون إدخال أي مفتاح في المتصفح.`
-      : 'لتشغيل مزوّد الخادم: أعد تشغيل server.mjs مع متغيرات البيئة RASED_AI_KEY وRASED_AI_MODEL وRASED_AI_BASE_URL وRASED_AI_FORMAT (أو ANTHROPIC_AUTH_TOKEN وANTHROPIC_BASE_URL وANTHROPIC_MODEL). المفتاح لا يُعرض للمتصفح.';
-  } catch {
-    /* الوكيل المحلي غير متاح */
+function updateAiStatus() {
+  const s = currentAiSettings();
+  const badge = $('#aiCfgStatus');
+  if (s.baseUrl && s.model && s.apiKey) {
+    badge.textContent = 'جاهز — المفتاح محفوظ في جهازك';
+    badge.className = 'badge good';
+  } else if (!s.apiKey) {
+    badge.textContent = 'أدخل مفتاح API';
+    badge.className = 'badge warn';
+  } else if (!s.model) {
+    badge.textContent = 'أدخل اسم النموذج';
+    badge.className = 'badge warn';
+  } else {
+    badge.textContent = 'أدخل عنوان الخدمة';
+    badge.className = 'badge warn';
   }
 }
 
-$('#aiPreset').addEventListener('change', () => {
-  const key = $('#aiPreset').value;
+function applyPreset(key) {
   const p = AI_PRESETS[key];
   if (!p) return;
   $('#aiFormat').value = p.format;
   $('#aiBaseUrl').value = p.baseUrl;
   $('#aiModel').value = p.model || '';
   $('#aiModel').placeholder = p.model ? p.model : 'اضغط «جلب النماذج المتاحة» أو اكتب الاسم';
+  $('#aiModelList').innerHTML = '';
+}
+
+function renderAiSettings() {
+  const s = state.ai.settings || {};
+  const presetKey = AI_PRESETS[s.preset] ? s.preset : 'custom';
+  const p = AI_PRESETS[presetKey] || {};
+  $('#aiPreset').value = presetKey;
+  $('#aiFormat').value = s.format || p.format || 'openai';
+  $('#aiBaseUrl').value = s.baseUrl || p.baseUrl || '';
+  $('#aiModel').value = s.model || p.model || '';
+  $('#aiModel').placeholder = p.model ? p.model : 'اضغط «جلب النماذج المتاحة» أو اكتب الاسم';
+  $('#aiKey').value = s.apiKey || '';
+  updateAiStatus();
+}
+
+let serverAi = { configured: false, format: '', baseUrl: '', model: '' };
+
+async function refreshServerAi() {
+  const serverNote = $('#aiServerNote');
+  const serverBadge = $('#aiServerBadge');
+  const serverBtn = $('#btnAnalyzeServer');
+  const unavailable =
+    'المتاح الآن عبر الرابط العام: المحرك المحلي (يعمل دون مفتاح) والتحليل بالذكاء الاصطناعي الخارجي بعد إدخال مفتاح API بالأعلى. مزوّد الخادم يحتاج تشغيل <code dir="ltr">node server.mjs</code> على جهازك، واكتشاف المودم يحتاج اتصالاً مباشراً بشبكة المودم.';
+  // الخادم المحلي يعمل عبر http فقط (localhost أو عنوان الشبكة المحلية).
+  if (location.protocol !== 'http:') {
+    serverNote.innerHTML = unavailable;
+    serverBadge.classList.add('hidden');
+    serverBtn.classList.add('hidden');
+    return;
+  }
+  try {
+    const res = await fetch('/api/ai/config', { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (!data || !data.ok) throw new Error('bad');
+    serverAi = data;
+    serverBadge.classList.remove('hidden');
+    serverBadge.textContent = data.configured ? 'مزوّد الخادم: ' + data.model : 'مزوّد الخادم: غير مهيأ';
+    serverBadge.className = 'badge ' + (data.configured ? 'good' : '');
+    serverBtn.disabled = !data.configured;
+    serverBtn.classList.toggle('hidden', !data.configured);
+    serverNote.textContent = data.configured
+      ? `مزوّد الخادم المحلي مهيأ (${data.format === 'anthropic' ? 'Anthropic' : 'OpenAI'} — ${data.model}). الزر يحلل دون إدخال أي مفتاح في المتصفح.`
+      : 'الخادم المحلي يعمل، لكن مزوّد الذكاء الاصطناعي على الخادم غير مهيأ. أعد تشغيل server.mjs مع RASED_AI_KEY وRASED_AI_MODEL وRASED_AI_BASE_URL وRASED_AI_FORMAT.';
+  } catch {
+    serverAi = { configured: false };
+    serverBadge.classList.add('hidden');
+    serverBtn.classList.add('hidden');
+    serverNote.innerHTML = unavailable;
+  }
+}
+
+$('#aiPreset').addEventListener('change', () => {
+  applyPreset($('#aiPreset').value);
+  updateAiStatus();
+});
+
+['#aiFormat', '#aiBaseUrl', '#aiModel', '#aiKey'].forEach((sel) => {
+  $(sel).addEventListener('input', updateAiStatus);
+  $(sel).addEventListener('change', updateAiStatus);
 });
 
 $('#btnLoadModels').addEventListener('click', async () => {
@@ -570,12 +624,8 @@ $('#btnLoadModels').addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = 'جارٍ الجلب...';
   try {
-    const settings = {
-      format: $('#aiFormat').value,
-      baseUrl: $('#aiBaseUrl').value.trim(),
-      apiKey: $('#aiKey').value.trim(),
-      model: $('#aiModel').value.trim(),
-    };
+    const settings = currentAiSettings();
+    if (!settings.baseUrl) throw new Error('أدخل عنوان الخدمة (Base URL) أولاً.');
     const models = await fetchModels(settings);
     if (!models.length) {
       toast('القائمة فارغة. اكتب اسم النموذج يدوياً.');
@@ -583,9 +633,12 @@ $('#btnLoadModels').addEventListener('click', async () => {
     }
     $('#aiModelList').innerHTML = models.map((id) => `<option value="${esc(id)}"></option>`).join('');
     if (!$('#aiModel').value.trim()) $('#aiModel').value = models[0];
+    updateAiStatus();
     toast(`تم جلب ${models.length} نموذجاً — افتح حقل النموذج لاختيار واحد`);
   } catch (e) {
-    toast('تعذّر جلب النماذج من المتصفح (قد يكون بسبب CORS). اكتب اسم النموذج من صفحة المزوّد.');
+    const msg = e && e.message ? e.message : 'تعذّر جلب النماذج.';
+    $('#aiTestOut').innerHTML = `<div class="empty">${esc(msg)}<br>يمكنك كتابة اسم النموذج يدوياً في الحقل الثالث.</div>`;
+    toast('تعذّر جلب النماذج — راجع التفاصيل تحت الأزرار');
   } finally {
     btn.disabled = false;
     btn.textContent = old;
@@ -650,24 +703,39 @@ $('#btnCopyReport').addEventListener('click', async () => {
 });
 
 $('#btnSaveAi').addEventListener('click', () => {
-  state.ai.settings = {
-    preset: $('#aiPreset').value,
-    format: $('#aiFormat').value,
-    baseUrl: $('#aiBaseUrl').value.trim(),
-    model: $('#aiModel').value.trim(),
-    apiKey: $('#aiKey').value.trim(),
-  };
+  const settings = currentAiSettings();
+  state.ai.settings = settings;
   save();
   renderAiSettings();
-  toast('حُفظت الإعدادات في هذا المتصفح فقط');
+  toast(settings.apiKey && settings.model && settings.baseUrl ? 'حُفظت الإعدادات والمفتاح على جهازك فقط' : 'حُفظت الإعدادات — أكمل الحقول الناقصة');
+});
+
+$('#btnTestAi').addEventListener('click', async () => {
+  const settings = currentAiSettings();
+  const out = $('#aiTestOut');
+  const btn = $('#btnTestAi');
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'جارٍ الاختبار...';
+  out.innerHTML = '<div class="empty">جارٍ إرسال طلب تجريبي إلى المزوّد...</div>';
+  try {
+    const reply = await testRemoteAI(settings);
+    out.innerHTML = `<div class="apply-ok">الاتصال ناجح ✓ — رد المزوّد: «${esc(reply.slice(0, 80))}»</div>`;
+    state.ai.settings = settings;
+    save();
+    updateAiStatus();
+    toast('الاتصال بالمزوّد ناجح');
+  } catch (err) {
+    out.innerHTML = `<div class="apply-err">${esc(err && err.message ? err.message : 'فشل الاتصال.')}</div>`;
+    toast('فشل اختبار الاتصال');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
 });
 
 $('#btnAnalyzeRemote').addEventListener('click', async () => {
-  const settings = {
-    baseUrl: $('#aiBaseUrl').value.trim(),
-    model: $('#aiModel').value.trim(),
-    apiKey: $('#aiKey').value.trim(),
-  };
+  const settings = currentAiSettings();
   const out = $('#aiRemoteOut');
   const btn = $('#btnAnalyzeRemote');
   const oldLabel = btn.textContent;
@@ -680,8 +748,9 @@ $('#btnAnalyzeRemote').addEventListener('click', async () => {
     state.ai.settings = settings;
     save();
     renderAiSettings();
+    toast('اكتمل التحليل الذكي');
   } catch (err) {
-    out.innerHTML = `<div class="empty">${esc(err && err.message ? err.message : 'فشل الطلب.')}<br>إن كان السبب CORS فالمزوّد لا يسمح بالطلبات من المتصفح. استخدم تقرير المحرك المحلي أو أضف خادماً وسيطاً.</div>`;
+    out.innerHTML = `<div class="empty">${esc(err && err.message ? err.message : 'فشل الطلب.')}</div>`;
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
