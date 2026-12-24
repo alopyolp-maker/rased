@@ -1,5 +1,6 @@
 import { analyzeWifi } from './wifi.js';
 import { ROOM_FINDINGS, MODEM_CHECKS, computeRoomRisk } from './room.js';
+import { diagnose } from './diagnose.js';
 
 const fmt = (n, d = 0) => (typeof n === 'number' && isFinite(n) ? n.toFixed(d) : '—');
 
@@ -218,6 +219,38 @@ export function buildContextText(state) {
   }
   lines.push(`- فحص الغرفة: مستوى الخطر ${risk.level} (${risk.pct}%)، ملاحظات: ${checked.length ? checked.join('؛ ') : 'لا شيء'}، أجهزة مجهولة: ${unknown.length ? unknown.join('، ') : 'لا شيء'}`);
   lines.push(`- تحصين المودم: ${modemDone} من ${MODEM_CHECKS.length} خطوات.`);
+
+  // التشخيص الذكي: درجات الاستخدام والمشاكل المرتبة
+  try {
+    const diag = diagnose(state);
+    lines.push(`- صحة الشبكة العامة: ${diag.health == null ? 'غير كافية' : diag.health + '/100'} (${diag.healthText})`);
+    const scoreLine = diag.scores.filter((s) => s.value != null).map((s) => `${s.label} ${s.value}/100`).join('، ');
+    if (scoreLine) lines.push(`- درجات الاستخدام: ${scoreLine}`);
+    if (diag.issues.length) {
+      lines.push('- أهم المشاكل المكتشفة:');
+      for (const it of diag.issues.filter((i) => i.severity !== 'good').slice(0, 8)) {
+        lines.push(`  * [${it.severity === 'bad' ? 'حرج' : 'تحذير'}] ${it.title}${it.fix ? ' — الحل: ' + it.fix : ''}`);
+      }
+    }
+  } catch {
+    /* تجاهل */
+  }
+
+  // الأجهزة المتصلة (إن أضافها المستخدم أو فحصها)
+  const devs = (state.devices && state.devices.list) || [];
+  if (devs.length) {
+    lines.push(`- أجهزة الشبكة المعروفة (${devs.length}):`);
+    for (const d of devs.slice(0, 25)) {
+      lines.push(`  * ${d.ip || '—'} | ${d.hostname || 'بدون اسم'} | ${d.vendor || 'شركة غير معروفة'} | ${d.typeLabel || 'جهاز'}${d.unknown ? ' | مجهول!' : ''}`);
+    }
+  }
+  if (state.wifi && state.wifi.scannedAt) {
+    lines.push(`- مصدر بيانات الواي فاي: مسح مباشر من الجهاز (${new Date(state.wifi.scannedAt).toLocaleString('ar')}).`);
+  }
+  const hist = (net.history || []).slice(-5);
+  if (hist.length) {
+    lines.push('- سجل آخر القياسات: ' + hist.map((h) => `تنزيل ${fmt(h.down, 1)}Mbps/استجابة ${fmt(h.avg)}ms`).join('؛ '));
+  }
   return lines.join('\n');
 }
 
@@ -248,6 +281,14 @@ export function resolveEndpoint(settings) {
   return { format, url: base + '/chat/completions', modelsUrl: base + '/models' };
 }
 
+// رابط وسيط اختياري (Cloudflare Worker مثلاً) لحل مشكلة CORS على رابط GitHub Pages.
+// الصيغة: POST/GET  <relay>?url=<encoded target url>  بنفس الهيدرز والجسم.
+export function applyRelay(url, relay) {
+  const r = String(relay || '').trim().replace(/\/+$/, '');
+  if (!r) return url;
+  return r + (r.includes('?') ? '&' : '?') + 'url=' + encodeURIComponent(url);
+}
+
 async function readError(res) {
   let detail = '';
   try {
@@ -274,7 +315,7 @@ export async function fetchModels(settings) {
     headers['anthropic-version'] = '2023-06-01';
     headers['anthropic-dangerous-direct-browser-access'] = 'true';
   }
-  const res = await fetch(ep.modelsUrl, { headers, cache: 'no-store' });
+  const res = await fetch(applyRelay(ep.modelsUrl, settings.relay), { headers, cache: 'no-store' });
   if (!res.ok) throw new Error('فشل جلب النماذج (HTTP ' + res.status + '). ' + (await readError(res)));
   let data;
   try {
@@ -293,11 +334,11 @@ export async function fetchModels(settings) {
 }
 
 const NETWORK_ERROR =
-  'تعذّر الوصول إلى المزوّد من المتصفح. تحقق من الإنترنت ومن عنوان الخدمة. غالباً سياسة CORS تمنع الطلب من المتصفح؛ في هذه الحالة استخدم تطبيق أندرويد (APK) أو شغّل الخادم المحلي.';
+  'تعذّر الوصول إلى المزوّد من المتصفح. تحقق من الإنترنت ومن عنوان الخدمة. غالباً سياسة CORS تمنع الطلب من المتصفح: الحل (1) استخدم تطبيق أندرويد APK حيث تمر الطلبات عبر طبقة أندرويد، أو (2) ضع رابط وسيط (Relay) في الحقل المخصص، أو (3) شغّل الخادم المحلي.';
 
-async function postJson(url, headers, body) {
+async function postJson(url, headers, body, relay = '') {
   try {
-    return await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) });
+    return await fetch(applyRelay(url, relay), { method: 'POST', headers, body: JSON.stringify(body) });
   } catch {
     throw new Error(NETWORK_ERROR);
   }
@@ -318,7 +359,8 @@ async function askOpenAI(state, settings) {
         { role: 'system', content: AI_SYSTEM_PROMPT },
         { role: 'user', content: buildContextText(state) },
       ],
-    }
+    },
+    settings.relay
   );
   if (!res.ok) {
     throw new Error(`فشل الطلب (HTTP ${res.status}). تحقق من المفتاح واسم النموذج. ${await readError(res)}`);
@@ -347,7 +389,8 @@ async function askAnthropic(state, settings) {
       temperature: 0.3,
       system: AI_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: buildContextText(state) }],
-    }
+    },
+    settings.relay
   );
   if (!res.ok) {
     throw new Error(`فشل الطلب (HTTP ${res.status}). تحقق من المفتاح واسم النموذج. ${await readError(res)}`);
@@ -387,7 +430,7 @@ export async function testRemoteAI(settings) {
     max_tokens: 16,
     messages: [{ role: 'user', content: 'اكتب كلمة: متصل' }],
   };
-  const res = await postJson(url, headers, body);
+  const res = await postJson(url, headers, body, settings.relay);
   if (!res.ok) {
     throw new Error(`فشل الاتصال (HTTP ${res.status}). تحقق من المفتاح واسم النموذج. ${await readError(res)}`);
   }
@@ -404,6 +447,65 @@ export async function testRemoteAI(settings) {
         : ''
       : (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
   if (!out) throw new Error('اتصل المزوّد لكنه لم يرجع نصاً. تحقق من اسم النموذج.');
+  return out;
+}
+
+/** محادثة متعددة الأدوار مع المزوّد الخارجي (أسئلة متابعة). history: [{role:'user'|'assistant', content}] */
+export async function askRemoteChat(state, settings, history = [], question = '') {
+  const base = (settings.baseUrl || '').trim();
+  const model = (settings.model || '').trim();
+  const key = (settings.apiKey || '').trim();
+  if (!base) throw new Error('أدخل عنوان الخدمة (Base URL) أولاً.');
+  if (!model) throw new Error('أدخل اسم النموذج أو اجلبه من قائمة النماذج.');
+  if (!key) throw new Error('أدخل المفتاح (API Key) في إعداد الذكاء الاصطناعي أولاً.');
+  const q = String(question || '').trim();
+  if (!q) throw new Error('اكتب سؤالك أولاً.');
+  const turns = history.slice(-8).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) }));
+  const firstUser = 'بيانات الفحص الحالية من تطبيق راصد:\n' + buildContextText(state);
+  const chatSystem =
+    AI_SYSTEM_PROMPT + '\nأنت الآن في محادثة: أجب عن سؤال المستخدم بدقة وباختصار، مستعيناً ببيانات الفحص أعلاه، ولا تخترع أرقاماً.';
+  const format = settings.format === 'anthropic' ? 'anthropic' : 'openai';
+  const { url } = resolveEndpoint({ ...settings, format });
+  let headers;
+  let body;
+  if (format === 'anthropic') {
+    headers = {
+      'Content-Type': 'application/json',
+      'x-api-key': key,
+      Authorization: 'Bearer ' + key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    };
+    body = {
+      model,
+      max_tokens: 1200,
+      temperature: 0.3,
+      system: chatSystem,
+      messages: [{ role: 'user', content: firstUser }, ...turns, { role: 'user', content: q }],
+    };
+  } else {
+    headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+    body = {
+      model,
+      temperature: 0.3,
+      messages: [
+        { role: 'system', content: chatSystem },
+        { role: 'user', content: firstUser },
+        ...turns,
+        { role: 'user', content: q },
+      ],
+    };
+  }
+  const res = await postJson(url, headers, body, settings.relay);
+  if (!res.ok) throw new Error(`فشل الطلب (HTTP ${res.status}). تحقق من المفتاح واسم النموذج. ${await readError(res)}`);
+  const data = await res.json();
+  const out =
+    format === 'anthropic'
+      ? Array.isArray(data && data.content)
+        ? data.content.filter((c) => c && c.type === 'text').map((c) => c.text).join('\n')
+        : ''
+      : (data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
+  if (!out) throw new Error('لم يرجع المزوّد أي نص.');
   return out;
 }
 

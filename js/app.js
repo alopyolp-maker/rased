@@ -3,10 +3,9 @@ import {
   getConnInfo,
   fetchIpInfo,
   runLatencyTest,
-  testDownload,
-  testUpload,
+  runSpeedTest,
 } from './network.js';
-import { CHANNELS_24, CHANNELS_5, DEMO_NETWORKS, analyzeWifi } from './wifi.js';
+import { CHANNELS_24, CHANNELS_5, CHANNELS_6, DEMO_NETWORKS, analyzeWifi, signalQuality, isWeakSecurity, BAND_LABELS } from './wifi.js';
 import {
   ROOM_FINDINGS,
   MODEM_CHECKS,
@@ -17,8 +16,12 @@ import {
   sampleVideo,
   captureSnapshot,
 } from './room.js';
-import { analyzeLocal, reportToText, askRemoteAI, testRemoteAI, buildContextText, fetchModels, AI_PRESETS } from './ai.js';
+import { analyzeLocal, reportToText, askRemoteAI, askRemoteChat, testRemoteAI, buildContextText, fetchModels, AI_PRESETS } from './ai.js';
 import { initModem } from './modem.js';
+import { diagnose } from './diagnose.js';
+import { answerLocal } from './assistant.js';
+import { initTools } from './tools.js';
+import { parseDeviceList, identifyDevices, DEMO_DEVICES, TYPE_LABEL } from './devices.js';
 
 const state = loadState();
 const $ = (sel) => document.querySelector(sel);
@@ -62,6 +65,10 @@ function renderConnInfo() {
     kvRow('توفير البيانات', c.saveData == null ? 'غير معروف' : c.saveData ? 'مفعّل' : 'غير مفعّل'),
     kvRow('نظام الجهاز', c.platform),
     kvRow('لغة المتصفح', c.language, true),
+    kvRow('أنوية المعالج', c.cores != null ? c.cores : 'غير متاح'),
+    kvRow('ذاكرة الجهاز التقديرية', c.memory != null ? c.memory + ' GB' : 'غير متاحة في هذا المتصفح'),
+    kvRow('أبعاد الشاشة', c.screen, true),
+    kvRow('شاشة لمس', c.touch ? 'نعم' : 'لا'),
   ].join('');
 }
 
@@ -77,6 +84,7 @@ function renderIpInfo() {
     kvRow('مزود الخدمة', d.isp),
     kvRow('المدينة', d.city),
     kvRow('الدولة', d.country),
+    ...(d.asn ? [kvRow('ASN', 'AS' + d.asn, true)] : []),
     kvRow('آخر تحديث', new Date(d.fetchedAt).toLocaleString('ar')),
   ].join('');
 }
@@ -147,8 +155,10 @@ async function onLatency() {
   try {
     const res = await runLatencyTest({ samples: 4 });
     state.network.latency = res;
+    pushHistory();
     save();
     renderLatency();
+    renderHistory();
     updateDashboard();
   } catch {
     $('#latencyResults').innerHTML = '<div class="empty">تعذّر إكمال الاختبار.</div>';
@@ -165,11 +175,20 @@ function renderSpeed() {
     box.innerHTML = '<div class="empty">لم يُشغّل الاختبار بعد.</div>';
     return;
   }
+  const bb = sp.bufferbloat;
+  const bbTone = bb ? (bb.grade === 'A' ? 'good' : bb.grade === 'B' ? 'info' : bb.grade === 'C' ? 'warn' : 'bad') : '';
+  const bloat =
+    bb && !sp.upError
+      ? `<div class="bloat-row"><span class="badge ${bbTone}">Bufferbloat ${esc(bb.grade)} — ${esc(bb.label)}</span><span class="muted small">الاستجابة قبل التحميل ${fmt(sp.idleMs)} ms ← تحت التحميل ${fmt(sp.loadedMs)} ms</span></div>`
+      : sp.idleMs != null
+      ? `<div class="muted small">الاستجابة قبل التحميل: ${fmt(sp.idleMs)} ms${sp.loadedMs != null ? ` ← تحت التحميل ${fmt(sp.loadedMs)} ms` : ''}</div>`
+      : '';
   box.innerHTML = `
     <div class="speed-grid">
       <div class="speed-box"><b>${fmt(sp.down, 1)}</b><span>تنزيل (ميجابت/ث)</span></div>
       <div class="speed-box"><b>${sp.up != null ? fmt(sp.up, 1) : '—'}</b><span>رفع (ميجابت/ث)</span></div>
     </div>
+    ${bloat}
     <div class="muted small" style="margin-top:10px">آخر اختبار: ${new Date(sp.testedAt).toLocaleString('ar')}${
       sp.upError ? ' — تعذّر قياس الرفع.' : ''
     }</div>`;
@@ -180,27 +199,22 @@ async function onSpeed() {
   btn.disabled = true;
   btn.textContent = 'جارٍ اختبار التنزيل...';
   const box = $('#speedResults');
-  box.innerHTML = '<div class="empty">جارٍ قياس سرعة التنزيل...</div>';
-  const result = { down: null, up: null, testedAt: Date.now(), upError: false };
+  box.innerHTML = '<div class="empty">جارٍ قياس الاستجابة ثم سرعة التنزيل والرفع...</div>';
   try {
-    const down = await testDownload(10_000_000);
-    result.down = down.mbps;
+    const result = await runSpeedTest({
+      onProgress: (stage, text) => {
+        btn.textContent = stage === 'up' ? 'جارٍ اختبار الرفع...' : stage === 'idle' ? 'جارٍ قياس الاستجابة...' : 'جارٍ اختبار التنزيل...';
+        if (stage === 'down') box.innerHTML = '<div class="empty">' + text + '</div>';
+      },
+    });
+    if (result.down == null) throw new Error('no down');
     state.network.speed = result;
+    pushHistory();
     save();
     renderSpeed();
-    btn.textContent = 'جارٍ اختبار الرفع...';
-    try {
-      const up = await testUpload(2_000_000);
-      result.up = up.mbps;
-    } catch {
-      result.upError = true;
-    }
-    result.testedAt = Date.now();
-    state.network.speed = result;
-    save();
-    renderSpeed();
+    renderHistory();
     updateDashboard();
-    toast('اكتمل اختبار السرعة');
+    toast('اكتمل اختبار السرعة' + (result.bufferbloat ? ` — Bufferbloat ${result.bufferbloat.grade}` : ''));
   } catch {
     box.innerHTML = '<div class="empty">فشل اختبار السرعة. قد يمنع اتصالك أو إضافات المتصفح الوصول إلى خادم القياس.</div>';
   } finally {
@@ -209,25 +223,92 @@ async function onSpeed() {
   }
 }
 
+// ---------------- سجل القياسات ----------------
+function pushHistory() {
+  const net = state.network;
+  const lat = net.latency && net.latency.overall;
+  const sp = net.speed;
+  const entry = {
+    at: Date.now(),
+    avg: lat && lat.avg != null ? Math.round(lat.avg) : null,
+    jitter: lat && lat.jitter != null ? Math.round(lat.jitter) : null,
+    lossPct: lat && lat.lossPct != null ? lat.lossPct : null,
+    down: sp && sp.down != null ? Math.round(sp.down * 10) / 10 : null,
+    up: sp && sp.up != null ? Math.round(sp.up * 10) / 10 : null,
+  };
+  if (entry.avg == null && entry.down == null) return;
+  net.history = net.history || [];
+  net.history.push(entry);
+  if (net.history.length > 40) net.history = net.history.slice(-40);
+}
+
+function historyChart(history) {
+  const pts = history.filter((h) => h.down != null);
+  if (pts.length < 1) return '';
+  const w = 760, h = 170, pl = 46, pr = 16, pt = 16, pb = 30;
+  const max = Math.max(10, ...pts.map((p) => p.down)) * 1.15;
+  const xs = (i) => pl + (pts.length === 1 ? (w - pl - pr) / 2 : (i / (pts.length - 1)) * (w - pl - pr));
+  const ys = (v) => h - pb - (v / max) * (h - pt - pb);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${xs(i).toFixed(1)},${ys(p.down).toFixed(1)}`).join(' ');
+  const area = `${line} L${xs(pts.length - 1).toFixed(1)},${h - pb} L${xs(0).toFixed(1)},${h - pb} Z`;
+  const dots = pts.map((p, i) => `<circle cx="${xs(i).toFixed(1)}" cy="${ys(p.down).toFixed(1)}" r="3.5" fill="#2dd4bf"><title>${new Date(p.at).toLocaleString('ar')}: ${p.down} Mbps</title></circle>`).join('');
+  const grid = [0, 0.5, 1].map((f) => {
+    const y = ys(max * f);
+    return `<line x1="${pl}" x2="${w - pr}" y1="${y}" y2="${y}" stroke="rgba(148,163,184,.16)" stroke-dasharray="3 4"/><text x="${pl - 8}" y="${y + 4}" text-anchor="end" fill="#93a4bd" font-size="10">${(max * f).toFixed(0)}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" class="line-chart" role="img" aria-label="سجل سرعة التنزيل">${grid}<path d="${area}" fill="rgba(45,212,191,.12)"/><path d="${line}" fill="none" stroke="#2dd4bf" stroke-width="2.5" stroke-linejoin="round"/>${dots}<text x="${w - pr}" y="${h - 8}" text-anchor="end" fill="#93a4bd" font-size="10">Mbps — آخر ${pts.length} قياس</text></svg>`;
+}
+
+function renderHistory() {
+  const box = $('#historyChart');
+  if (!box) return;
+  const history = (state.network && state.network.history) || [];
+  $('#historyCount').textContent = `${history.length} قياس`;
+  if (!history.length) {
+    box.innerHTML = '<div class="empty">لم تُجرَ قياسات بعد.</div>';
+    return;
+  }
+  const rows = history
+    .slice(-8)
+    .reverse()
+    .map((h) => {
+      const parts = [];
+      if (h.down != null) parts.push(`تنزيل ${h.down} Mbps`);
+      if (h.up != null) parts.push(`رفع ${h.up} Mbps`);
+      if (h.avg != null) parts.push(`استجابة ${h.avg} ms`);
+      if (h.jitter != null) parts.push(`تذبذب ±${h.jitter} ms`);
+      return `<div class="history-row"><span class="muted small">${new Date(h.at).toLocaleString('ar')}</span><b>${parts.join(' | ')}</b></div>`;
+    })
+    .join('');
+  box.innerHTML = historyChart(history) + `<div class="history-list">${rows}</div>`;
+}
+
+$('#btnClearHistory').addEventListener('click', () => {
+  state.network.history = [];
+  save();
+  renderHistory();
+  toast('مُسح سجل القياسات');
+});
+
 // ---------------- Wi-Fi ----------------
 function updateWifiForm() {
   const band = $('#wfBand').value;
   const chSel = $('#wfChannel');
   const prevCh = chSel.value;
   chSel.innerHTML = '';
-  const channels = band === '2.4' ? CHANNELS_24 : CHANNELS_5;
+  const channels = band === '2.4' ? CHANNELS_24 : band === '6' ? CHANNELS_6 : CHANNELS_5;
   const prevNum = Number(prevCh);
   channels.forEach((c) => {
     const opt = new Option(c, c);
     chSel.add(opt);
   });
   if (channels.includes(prevNum)) chSel.value = String(prevNum);
-  else chSel.value = String(band === '2.4' ? 1 : 36);
+  else chSel.value = String(band === '2.4' ? 1 : band === '6' ? 37 : 36);
 
   const wSel = $('#wfWidth');
   const prevW = Number(wSel.value) || 0;
   wSel.innerHTML = '';
-  const widths = band === '2.4' ? [20, 40] : [20, 40, 80];
+  const widths = band === '2.4' ? [20, 40] : [20, 40, 80, 160];
   widths.forEach((w) => wSel.add(new Option(w + ' MHz', w)));
   if (widths.includes(prevW)) wSel.value = String(prevW);
   else wSel.value = String(band === '2.4' ? 20 : 80);
@@ -253,7 +334,7 @@ function renderChart(el, scores, bestCh, is5 = false) {
 
 function buildWifiAdvice(res, networks) {
   const items = [];
-  const weak = networks.filter((n) => ['WEP', 'بدون حماية', 'WPA'].includes(n.security));
+  const weak = networks.filter((n) => isWeakSecurity(n.security));
   if (weak.length) {
     items.push(`<b>تحذير أمني:</b> توجد شبكات بحماية ضعيفة أو مفتوحة (${esc([...new Set(weak.map((n) => n.ssid))].join('، '))}). استخدم WPA2 أو WPA3.`);
   }
@@ -261,7 +342,10 @@ function buildWifiAdvice(res, networks) {
     items.push(`<b>2.4 GHz:</b> اضبط الراوتر على القناة <b>${res.best24.ch}</b> بعرض 20 MHz. هذه القناة الأقل تداخلاً مع الشبكات القريبة.`);
   }
   if (res.nets5.length) {
-    items.push(`<b>5 GHz:</b> القناة المقترحة <b>${res.best5.ch}</b> بعرض 80 MHz. سرعة أعلى ومدى أقصر.`);
+    items.push(`<b>5 GHz:</b> القناة المقترحة <b>${res.best5.ch}</b> بعرض 80 MHz إن كانت غير مزدحمة. سرعة أعلى ومدى أقصر.`);
+  }
+  if (res.nets6.length) {
+    items.push(`<b>6 GHz:</b> القناة المقترحة <b>${res.best6.ch}</b> — نطاق نظيف وسرعة عالية مع مدى أقصر جداً.`);
   }
   if (res.nets24.length >= 3) {
     items.push('نطاق 2.4 GHz مزدحم. استخدم 5 GHz للأجهزة القريبة (الهاتف، اللابتوب، التلفاز) واترك 2.4 للأجهزة البعيدة وأجهزة المنزل الذكية.');
@@ -271,6 +355,211 @@ function buildWifiAdvice(res, networks) {
   }
   items.push('عند اختيار قناة 5 GHz، فضّل 36–48 أو 149–161 لأنها الأكثر دعماً في الأجهزة. اجعل اسم الشبكتين متطابقاً (Band Steering) للتنقل التلقائي.');
   return items;
+}
+
+function buildWifiAudit(res, networks) {
+  const items = [];
+  const weak = networks.filter((n) => isWeakSecurity(n.security));
+  const open = networks.filter((n) => ['بدون حماية', 'مفتوحة'].includes(n.security));
+  if (weak.length) items.push({ type: 'bad', text: `${weak.length} شبكة بحماية ضعيفة أو مفتوحة: ${[...new Set(weak.map((n) => n.ssid))].join('، ')}. إن ظهرت واحدة منها باسم شبكتك فغيّر الأمان فوراً إلى WPA2/WPA3.` });
+  else if (networks.length) items.push({ type: 'good', text: 'كل الشبكات في القائمة تستخدم WPA2 أو WPA3 أو WPA2/WPA3.' });
+  if (open.length) items.push({ type: 'bad', text: `شبكة مفتوحة بدون كلمة مرور: ${[...new Set(open.map((n) => n.ssid))].join('، ')}. أي شخص قريب يستطيع الاتصال بها.` });
+  if (res.nets24.length) {
+    const best = res.best24;
+    items.push({ type: best.pct >= 60 ? 'bad' : best.pct >= 35 ? 'warn' : 'good', text: `القناة ${best.ch} هي الأقل ازدحاماً في 2.4 GHz (${best.pct}%). ${best.pct >= 60 ? 'النطاق مزدحم جداً — انقل الأجهزة القريبة إلى 5 GHz.' : 'ازدحام مقبول.'}` });
+  }
+  if (res.nets5.length) {
+    const best = res.best5;
+    items.push({ type: best.pct >= 60 ? 'warn' : 'good', text: `القناة ${best.ch} هي الأقل ازدحاماً في 5 GHz (${best.pct}%).` });
+  }
+  if (res.nets6.length) items.push({ type: 'info', text: `توجد ${res.nets6.length} شبكة على 6 GHz. أفضل قناة ${res.best6.ch} (${res.best6.pct}%).` });
+  const highs = networks.filter((n) => Number(n.signal) > -35);
+  if (highs.length) items.push({ type: 'info', text: 'إشارة قوية جداً (> -35 dBm): أنت قريب جداً من الراوتر. ابتعد قليلاً إن ظهرت مشاكل تشويش.' });
+  if (!networks.length) items.push({ type: 'info', text: 'لا توجد بيانات. في تطبيق أندرويد استخدم «فحص شبكات الواي فاي الآن»، وعلى المتصفح أضف الشبكات يدوياً أو اضغط «بيانات تجريبية».' });
+  return `<h4>تدقيق النتيجة</h4><ul class="findings">${items.map((i) => `<li class="f-${i.type}"><span class="dot"></span><span>${esc(i.text)}</span></li>`).join('')}</ul>`;
+}
+
+const SPECTRUM_COLORS = ['#2dd4bf', '#38bdf8', '#a78bfa', '#f472b6', '#fbbf24', '#34d399', '#fb7185', '#60a5fa', '#c084fc', '#22d3ee'];
+const BAND_DOMAIN = { '2.4': [2405, 2495], '5': [5150, 5855], '6': [5935, 7135] };
+const BAND_TICKS = {
+  '2.4': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+  '5': [36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165],
+  '6': [1, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69, 73, 77, 81, 85, 89, 93, 97, 101, 105, 109, 113, 117, 121, 125, 129, 133, 137, 141, 145, 149, 153, 157, 161, 165, 169, 173, 177, 181, 185, 189, 193, 197, 201, 205, 209, 213, 217, 221, 225, 229, 233],
+};
+function bandCenter(band, ch) {
+  const c = Number(ch);
+  if (band === '2.4') return c === 14 ? 2484 : 2412 + 5 * (c - 1);
+  if (band === '6') return 5950 + 5 * c;
+  return 5000 + 5 * c;
+}
+
+// رسم طيف التداخل: منحنى لكل شبكة على محور الترددات + خط القناة الأفضل
+function renderSpectrum(el, networks, band, bestCh) {
+  if (!el) return '';
+  if (!networks.length) {
+    el.innerHTML = `<div class="empty">لا توجد شبكات على ${BAND_LABELS[band]}.</div>`;
+    return '';
+  }
+  const W = 820, H = 196, base = 164, padX = 14;
+  const [fLo, fHi] = BAND_DOMAIN[band];
+  const xOf = (f) => padX + ((f - fLo) / (fHi - fLo)) * (W - padX * 2);
+  const ticks = BAND_TICKS[band];
+  const labelEvery = band === '6' ? 8 : band === '5' ? 2 : 1;
+  let grid = '';
+  ticks.forEach((ch, i) => {
+    const x = xOf(bandCenter(band, ch));
+    if (x < padX - 1 || x > W - padX + 1) return;
+    grid += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="14" y2="${base}" stroke="rgba(148,163,184,.10)"/>`;
+    if (i % labelEvery === 0) grid += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#93a4bd" font-size="10">${ch}</text>`;
+  });
+  const bestX = xOf(bandCenter(band, bestCh));
+  const bestLine = `<line x1="${bestX.toFixed(1)}" x2="${bestX.toFixed(1)}" y1="10" y2="${base}" stroke="#34d399" stroke-width="1.5" stroke-dasharray="5 4" opacity=".85"/><rect x="${(bestX - 26).toFixed(1)}" y="2" width="52" height="16" rx="8" fill="rgba(52,211,153,.18)"/><text x="${bestX.toFixed(1)}" y="14" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">الأفضل ${bestCh}</text>`;
+  const sorted = [...networks].sort((a, b) => Number(a.signal) - Number(b.signal));
+  const curves = sorted
+    .map((n) => {
+      const idx = networks.indexOf(n);
+      const color = SPECTRUM_COLORS[idx % SPECTRUM_COLORS.length];
+      const fc = bandCenter(band, n.channel);
+      const width = Math.max(20, Number(n.width) || 20);
+      const wgt = clamp((Number(n.signal) + 95) / 60, 0.12, 1);
+      const h = 30 + wgt * 108;
+      const sigma = width * 0.42;
+      const from = Math.max(fLo + 1, fc - width * 1.9);
+      const to = Math.min(fHi - 1, fc + width * 1.9);
+      const pts = [];
+      for (let i = 0; i <= 56; i++) {
+        const f = from + ((to - from) * i) / 56;
+        const g = Math.exp(-Math.pow(f - fc, 2) / (2 * sigma * sigma));
+        pts.push(`${xOf(f).toFixed(1)},${(base - g * h).toFixed(1)}`);
+      }
+      const q = signalQuality(n.signal);
+      const d = `M${xOf(from).toFixed(1)},${base} L${pts.join(' L')} L${xOf(to).toFixed(1)},${base} Z`;
+      return `<path d="${d}" fill="${color}" fill-opacity=".20" stroke="${color}" stroke-width="2" stroke-linejoin="round"><title>${esc(n.ssid)} — قناة ${esc(n.channel)} — ${esc(n.width)} MHz — ${esc(n.signal)} dBm (${esc(q.label)}) — ${esc(n.security)}</title></path>`;
+    })
+    .join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="spectrum-svg" role="img" aria-label="طيف قنوات ${BAND_LABELS[band]}" dir="ltr">${grid}${bestLine}${curves}</svg>`;
+  return networks
+    .map((n, i) => `<span class="legend-item"><i style="background:${SPECTRUM_COLORS[i % SPECTRUM_COLORS.length]}"></i>${esc(n.ssid)} <small>${esc(n.channel)}</small></span>`)
+    .join('');
+}
+
+// ---------------- المسح المباشر لشبكات الواي فاي (تطبيق أندرويد) ----------------
+function getWifiScanPlugin() {
+  try {
+    const cap = window.Capacitor;
+    if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) return null;
+    if (typeof cap.getPlatform === 'function' && cap.getPlatform() !== 'android') return null;
+    const p = window.RasedWifiScan || (cap.Plugins && cap.Plugins.WifiScan);
+    return p && typeof p.scan === 'function' ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseScanCapabilities(cap) {
+  const s = String(cap || '');
+  if (/WPA3/.test(s) && /WPA2/.test(s)) return 'WPA2/WPA3';
+  if (/WPA3/.test(s)) return 'WPA3';
+  if (/WPA2/.test(s)) return 'WPA2';
+  if (/WPA/.test(s)) return 'WPA';
+  if (/WEP/.test(s)) return 'WEP';
+  return 'بدون حماية';
+}
+
+function scanResultToNetwork(r) {
+  const freq = Number(r.frequency) || 0;
+  let band = '2.4';
+  let channel = 1;
+  if (freq >= 5925) {
+    band = '6';
+    channel = Math.round((freq - 5950) / 5);
+  } else if (freq >= 4900) {
+    band = '5';
+    channel = Math.round((freq - 5000) / 5);
+  } else {
+    band = '2.4';
+    channel = freq === 2484 ? 14 : Math.round((freq - 2407) / 5);
+  }
+  if (!isFinite(channel) || channel < 1) channel = 1;
+  const widthByCode = { 0: 20, 1: 40, 2: 80, 3: 160, 4: 160, 5: 320 };
+  return {
+    ssid: r.ssid && String(r.ssid).trim() ? String(r.ssid).trim() : 'شبكة مخفية',
+    band,
+    channel,
+    width: widthByCode[r.channelWidth] || 20,
+    signal: Number(r.rssi != null ? r.rssi : r.level) || -70,
+    security: parseScanCapabilities(r.capabilities),
+    bssid: r.bssid || '',
+    hidden: !(r.ssid && String(r.ssid).trim()),
+  };
+}
+
+let wifiScanSync = null;
+function initWifiScan() {
+  const plugin = getWifiScanPlugin();
+  const note = $('#wifiScanNote');
+  const badge = $('#wifiScanBadge');
+  const btn = $('#btnWifiScan');
+  const btnClear = $('#btnWifiScanClear');
+  wifiScanSync = () => btnClear.classList.toggle('hidden', !(state.wifi.networks || []).length || !plugin);
+  if (!plugin) {
+    note.innerHTML =
+      'المسح المباشر لشبكات الواي فاي متاح في <b>تطبيق أندرويد (APK)</b> لأنه يحتاج صلاحية المسح من النظام. على رابط المتصفح أضف الشبكات المحيطة يدوياً في الأسفل أو اضغط «بيانات تجريبية» للتجربة. كل التحليلات (الطيف، أفضل قناة، التدقيق، التشخيص) تعمل على البيانات المضافة.';
+    badge.textContent = 'إدخال يدوي على المتصفح';
+    badge.className = 'badge info';
+    btn.classList.add('hidden');
+    btnClear.classList.add('hidden');
+    return;
+  }
+  badge.textContent = 'المسح المباشر متاح';
+  badge.className = 'badge good';
+  btn.classList.remove('hidden');
+  note.innerHTML =
+    'اضغط الزر لقراءة شبكات الواي فاي المحيطة بجهازك مباشرة (الاسم، القناة، شدة الإشارة، الأمان، وعرض القناة). قد يطلب أندرويد صلاحية الموقع مؤقتاً لأن النظام يطلبها لمسح الواي فاي؛ التطبيق لا يستخدم موقعك ولا يرسله لأي مكان.';
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = 'جارٍ المسح...';
+    try {
+      const res = await plugin.scan();
+      const raw = Array.isArray(res && res.networks) ? res.networks : [];
+      if (!raw.length) {
+        toast('لم يرجع المسح أي شبكة. تأكد من تشغيل الواي فاي والموقع (GPS) ثم أعد المحاولة.');
+        return;
+      }
+      const map = new Map();
+      for (const r of raw) {
+        const n = scanResultToNetwork(r);
+        const key = `${n.ssid}|${n.band}|${n.channel}`;
+        if (!map.has(key) || n.signal > map.get(key).signal) map.set(key, n);
+      }
+      const list = [...map.values()]
+        .sort((a, b) => b.signal - a.signal)
+        .slice(0, 60)
+        .map((n, i) => ({ ...n, id: 'scan' + Date.now() + '_' + i }));
+      state.wifi.networks = list;
+      state.wifi.scannedAt = Date.now();
+      state.wifi.scanSource = 'android';
+      save();
+      renderWifi();
+      updateDashboard();
+      toast(`عثرت على ${list.length} شبكة — حُلّلت القنوات والطيف تلقائياً`);
+    } catch (e) {
+      const msg = e && e.message ? e.message : 'فشل المسح.';
+      toast('تعذّر المسح: ' + msg + ' — تأكد من منح صلاحية الموقع وتشغيل GPS.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'فحص شبكات الواي فاي الآن';
+    }
+  });
+  btnClear.addEventListener('click', () => {
+    state.wifi.networks = [];
+    state.wifi.scannedAt = null;
+    state.wifi.scanSource = null;
+    save();
+    renderWifi();
+    updateDashboard();
+    toast('مُسحت نتائج المسح');
+  });
 }
 
 function renderWifi() {
@@ -283,15 +572,15 @@ function renderWifi() {
   } else {
     list.innerHTML = networks
       .map((n) => {
-        const weak = ['WEP', 'بدون حماية', 'WPA'].includes(n.security);
+        const weak = isWeakSecurity(n.security);
         return `<div class="wifi-item">
           <div class="wifi-info">
             <b>${esc(n.ssid)}</b>
             <div class="wifi-meta">
-              <span class="tag">${esc(n.band)} GHz</span>
+              <span class="tag">${esc(BAND_LABELS[n.band] || n.band + ' GHz')}</span>
               <span class="tag">قناة ${esc(n.channel)}</span>
               <span class="tag">${esc(n.width)} MHz</span>
-              <span class="tag">${esc(n.signal)} dBm</span>
+              <span class="tag">${esc(n.signal)} dBm · ${esc(signalQuality(n.signal).label)}</span>
               <span class="tag ${weak ? 'danger' : ''}">${esc(n.security)}</span>
             </div>
           </div>
@@ -304,15 +593,37 @@ function renderWifi() {
   const res = analyzeWifi(networks);
   renderChart($('#chart24'), res.scores24, res.best24.ch);
   renderChart($('#chart5'), res.scores5, res.best5.ch, true);
+  const has6 = res.nets6.length > 0;
+  $('#chart6').classList.toggle('hidden', !has6);
+  $('#specTitle6').classList.toggle('hidden', !has6);
+  $('#spectrum6').classList.toggle('hidden', !has6);
+  if (has6) renderChart($('#chart6'), res.scores6, res.best6.ch, true);
+
+  const leg24 = renderSpectrum($('#spectrum24'), res.nets24, '2.4', res.best24.ch);
+  const leg5 = renderSpectrum($('#spectrum5'), res.nets5, '5', res.best5.ch);
+  const leg6 = has6 ? renderSpectrum($('#spectrum6'), res.nets6, '6', res.best6.ch) : '';
+  $('#spectrumLegend').innerHTML =
+    `<div class="legend-group"><b>2.4 GHz</b><div class="legend-items">${leg24 || '<span class="muted small">لا شبكات</span>'}</div></div>` +
+    `<div class="legend-group"><b>5 GHz</b><div class="legend-items">${leg5 || '<span class="muted small">لا شبكات</span>'}</div></div>` +
+    (has6 ? `<div class="legend-group"><b>6 GHz</b><div class="legend-items">${leg6}</div></div>` : '');
+  $('#spectrumCount').textContent = `${networks.length} شبكة`;
+  $('#wifiSourceNote').innerHTML = state.wifi.scannedAt
+    ? `مصدر البيانات: <b>مسح مباشر من الجهاز</b> في ${new Date(state.wifi.scannedAt).toLocaleString('ar')}.`
+    : networks.length
+    ? 'مصدر البيانات: إدخال يدوي أو بيانات تجريبية.'
+    : '';
+  if (wifiScanSync) wifiScanSync();
 
   const advice = $('#wifiAdvice');
   const cards = networks.length
     ? `<div class="advice-cards">
-        <div class="advice-card"><span>أفضل قناة 2.4 GHz</span><b>القناة ${res.best24.ch}</b><small>ازدحام ${Math.round(res.best24.pct)}%</small></div>
-        <div class="advice-card"><span>أفضل قناة 5 GHz</span><b>القناة ${res.best5.ch}</b><small>ازدحام ${res.best5.pct}%</small></div>
+        <div class="advice-card"><span>أفضل قناة <bdi dir="ltr">2.4 GHz</bdi></span><b>القناة ${res.best24.ch}</b><small>ازدحام ${Math.round(res.best24.pct)}%</small></div>
+        <div class="advice-card"><span>أفضل قناة <bdi dir="ltr">5 GHz</bdi></span><b>القناة ${res.best5.ch}</b><small>ازدحام ${res.best5.pct}%</small></div>
+        ${has6 ? `<div class="advice-card"><span>أفضل قناة <bdi dir="ltr">6 GHz</bdi></span><b>القناة ${res.best6.ch}</b><small>ازدحام ${res.best6.pct}%</small></div>` : ''}
       </div>`
     : '';
   advice.innerHTML = cards + '<ul>' + buildWifiAdvice(res, networks).map((i) => `<li>${i}</li>`).join('') + '</ul>';
+  $('#wifiAudit').innerHTML = buildWifiAudit(res, networks);
 }
 
 $('#wfBand').addEventListener('change', updateWifiForm);
@@ -355,6 +666,125 @@ $('#btnClearWifi').addEventListener('click', () => {
   save();
   renderWifi();
   updateDashboard();
+});
+
+// ---------------- الأجهزة المتصلة ----------------
+function deviceInitial(typeKey) {
+  return { camera: 'كام', tv: 'TV', speaker: 'صوت', printer: 'طبع', console: 'ألعاب', nas: 'NAS', router: 'شبكة', smart: 'ذكي', computer: 'PC', phone: 'هاتف', wearable: 'ساعة', unknown: '؟' }[typeKey] || '؟';
+}
+
+function renderDevices() {
+  const list = (state.devices && state.devices.list) || [];
+  const trusted = (state.devices && state.devices.trusted) || {};
+  const count = $('#devicesCount');
+  const unk = $('#devicesUnknownCount');
+  const summary = $('#devicesSummary');
+  const box = $('#devicesList');
+  if (!box) return;
+  if (!list.length) {
+    count.textContent = '0';
+    unk.textContent = '0 مجهول';
+    unk.className = 'badge';
+    summary.innerHTML = '<div class="empty">لم تُحلّل أي قائمة بعد.</div>';
+    box.innerHTML = '<div class="empty">لم تُحلّل أي قائمة بعد. الصق القائمة ثم اضغط «حلّل الأجهزة».</div>';
+    return;
+  }
+  const unknown = list.filter((d) => d.unknown && !trusted[d.id]);
+  count.textContent = `${list.length} جهاز`;
+  unk.textContent = `${unknown.length} مجهول`;
+  unk.className = 'badge ' + (unknown.length ? 'warn' : 'good');
+  const byType = {};
+  for (const d of list) byType[d.typeKey || 'unknown'] = (byType[d.typeKey || 'unknown'] || 0) + 1;
+  summary.innerHTML = `<div class="type-chips">${Object.entries(byType)
+    .map(([k, v]) => `<span class="type-chip"><i>${esc(deviceInitial(k))}</i>${esc(TYPE_LABEL[k] || 'جهاز')} <b>${v}</b></span>`)
+    .join('')}</div>`;
+  box.innerHTML = list
+    .map((d) => {
+      const isUnk = d.unknown && !trusted[d.id];
+      return `<div class="device-item ${isUnk ? 'is-unknown' : ''}">
+        <span class="device-icon">${esc(deviceInitial(d.typeKey))}</span>
+        <div class="device-info">
+          <b dir="auto">${esc(d.hostname || 'بدون اسم')}</b>
+          <div class="wifi-meta">
+            ${d.ip ? `<span class="tag ltr">${esc(d.ip)}</span>` : ''}
+            ${d.mac ? `<span class="tag ltr">${esc(d.mac)}</span>` : ''}
+            <span class="tag">${esc(d.vendor || 'شركة غير معروفة')}</span>
+            <span class="tag">${esc(d.typeLabel || 'جهاز')}</span>
+            ${isUnk ? '<span class="tag danger">غير معروف</span>' : trusted[d.id] ? '<span class="tag good-tag">موثوق</span>' : ''}
+          </div>
+        </div>
+        <label class="checkline small"><input type="checkbox" data-trust="${esc(d.id)}" ${trusted[d.id] ? 'checked' : ''}><span>موثوق</span></label>
+      </div>`;
+    })
+    .join('');
+}
+
+async function analyzeDevices() {
+  const raw = $('#devicesInput').value;
+  const parsed = parseDeviceList(raw);
+  if (!parsed.length) {
+    toast('لم أجد أسطراً صالحة. الصق قائمة فيها عناوين IP أو MAC.');
+    return;
+  }
+  const btn = $('#btnDevicesAnalyze');
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'جارٍ التعرف...';
+  try {
+    const list = await identifyDevices(parsed);
+    state.devices.raw = raw;
+    state.devices.list = list;
+    save();
+    renderDevices();
+    updateDashboard();
+    toast(`حُلّل ${list.length} جهاز`);
+  } catch {
+    toast('تعذّر تحليل القائمة');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+$('#btnDevicesAnalyze').addEventListener('click', analyzeDevices);
+$('#btnDevicesDemo').addEventListener('click', () => {
+  $('#devicesInput').value = DEMO_DEVICES;
+  analyzeDevices();
+});
+$('#btnDevicesClear').addEventListener('click', () => {
+  $('#devicesInput').value = '';
+  state.devices = { raw: '', list: [], trusted: {} };
+  save();
+  renderDevices();
+  updateDashboard();
+});
+$('#devicesList').addEventListener('change', (e) => {
+  const cb = e.target.closest('[data-trust]');
+  if (!cb) return;
+  state.devices.trusted = state.devices.trusted || {};
+  if (cb.checked) state.devices.trusted[cb.dataset.trust] = true;
+  else delete state.devices.trusted[cb.dataset.trust];
+  save();
+  renderDevices();
+  updateDashboard();
+});
+$('#btnDevicesToRoom').addEventListener('click', () => {
+  const list = state.devices.list || [];
+  const trusted = (state.devices && state.devices.trusted) || {};
+  const unknown = list
+    .filter((d) => d.unknown && !trusted[d.id])
+    .map((d) => d.hostname || d.mac || d.ip)
+    .filter(Boolean);
+  if (!unknown.length) {
+    toast('لا توجد أجهزة مجهولة غير موثوقة');
+    return;
+  }
+  state.room.unknownDevices = [...new Set([...(state.room.unknownDevices || []), ...unknown])].slice(0, 20);
+  save();
+  renderUnknownDevices();
+  renderRoomRisk();
+  updateDashboard();
+  toast(`أُضيف ${unknown.length} جهاز مجهول إلى فحص الغرفة`);
 });
 
 // ---------------- Room ----------------
@@ -527,6 +957,7 @@ function currentAiSettings() {
     baseUrl: $('#aiBaseUrl').value.trim(),
     model: $('#aiModel').value.trim(),
     apiKey: $('#aiKey').value.trim(),
+    relay: $('#aiRelay').value.trim(),
   };
 }
 
@@ -568,6 +999,7 @@ function renderAiSettings() {
   $('#aiModel').value = s.model || p.model || '';
   $('#aiModel').placeholder = p.model ? p.model : 'اضغط «جلب النماذج المتاحة» أو اكتب الاسم';
   $('#aiKey').value = s.apiKey || '';
+  $('#aiRelay').value = s.relay || '';
   updateAiStatus();
 }
 
@@ -613,7 +1045,7 @@ $('#aiPreset').addEventListener('change', () => {
   updateAiStatus();
 });
 
-['#aiFormat', '#aiBaseUrl', '#aiModel', '#aiKey'].forEach((sel) => {
+['#aiFormat', '#aiBaseUrl', '#aiModel', '#aiKey', '#aiRelay'].forEach((sel) => {
   $(sel).addEventListener('input', updateAiStatus);
   $(sel).addEventListener('change', updateAiStatus);
 });
@@ -757,6 +1189,94 @@ $('#btnAnalyzeRemote').addEventListener('click', async () => {
   }
 });
 
+// ---------------- مساعد راصد (محادثة) ----------------
+function renderChat() {
+  const box = $('#chatLog');
+  if (!box) return;
+  const log = (state.ai && state.ai.chat) || [];
+  if (!log.length) {
+    box.innerHTML = '<div class="chat-hint">اسأل عن أي شيء يخص شبكتك: البطء، الأمان، القنوات، الأجهزة، الكاميرات، أو المودم. مثال: «لماذا الإنترنت بطيء؟»</div>';
+    return;
+  }
+  box.innerHTML = log
+    .map(
+      (m) => `<div class="chat-msg ${m.role === 'user' ? 'user' : 'assistant'}"><div class="chat-bubble">${esc(m.content)}</div><div class="chat-meta">${m.role === 'user' ? 'أنت' : 'مساعد راصد'}${m.role !== 'user' ? (m.engine === 'ai' ? ' — ذكاء اصطناعي خارجي' : ' — محلي') : ''}</div></div>`
+    )
+    .join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+let chatBusy = false;
+async function sendChat(text) {
+  const q = String(text || '').trim();
+  if (!q || chatBusy) return;
+  chatBusy = true;
+  const useAi = $('#chatUseAi').checked;
+  state.ai.chat = state.ai.chat || [];
+  state.ai.chat.push({ role: 'user', content: q });
+  const btn = $('#btnChatSend');
+  btn.disabled = true;
+  btn.textContent = 'جارٍ...';
+  renderChat();
+  save();
+  let answer = '';
+  let engine = 'local';
+  try {
+    if (useAi) {
+      const settings = currentAiSettings();
+      const history = state.ai.chat.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
+      answer = await askRemoteChat(state, settings, history, q);
+      engine = 'ai';
+      if (settings.apiKey && settings.model && settings.baseUrl) {
+        state.ai.settings = settings;
+        save();
+      }
+    } else {
+      answer = answerLocal(state, q);
+    }
+  } catch (e) {
+    answer = 'تعذّر استخدام الذكاء الاصطناعي الخارجي: ' + (e && e.message ? e.message : 'فشل الطلب.') + '\n\nإليك إجابة المساعد المحلي:\n' + answerLocal(state, q);
+    engine = 'local';
+  }
+  state.ai.chat.push({ role: 'assistant', content: answer, engine });
+  if (state.ai.chat.length > 30) state.ai.chat = state.ai.chat.slice(-30);
+  save();
+  renderChat();
+  btn.disabled = false;
+  btn.textContent = 'إرسال';
+  chatBusy = false;
+}
+
+$('#btnChatSend').addEventListener('click', () => {
+  const v = $('#chatInput').value;
+  $('#chatInput').value = '';
+  sendChat(v);
+});
+$('#chatInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const v = e.target.value;
+    e.target.value = '';
+    sendChat(v);
+  }
+});
+$('#chatQuick').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-q]');
+  if (b) sendChat(b.dataset.q);
+});
+$('#btnChatClear').addEventListener('click', () => {
+  state.ai.chat = [];
+  save();
+  renderChat();
+  toast('مُسحت المحادثة');
+});
+$('#chatUseAi').addEventListener('change', () => {
+  const on = $('#chatUseAi').checked;
+  const b = $('#chatMode');
+  b.textContent = on ? 'ذكاء اصطناعي خارجي' : 'مساعد محلي';
+  b.className = 'badge ' + (on ? 'good' : 'info');
+});
+
 // ---------------- Modem ----------------
 function renderModemChecks() {
   const box = $('#modemChecks');
@@ -780,6 +1300,36 @@ $('#modemChecks').addEventListener('change', (e) => {
   save();
   renderModemChecks();
   updateDashboard();
+});
+
+// ---------------- التشخيص الذكي ----------------
+function renderDiagnose() {
+  const box = $('#diagScores');
+  if (!box) return;
+  const d = diagnose(state);
+  const health = $('#diagHealth');
+  health.textContent = d.health == null ? 'بانتظار القياسات' : `الصحة ${d.health}/100 — ${d.healthText}`;
+  health.className = 'badge ' + (d.health == null ? '' : d.health >= 75 ? 'good' : d.health >= 50 ? 'warn' : 'bad');
+  box.innerHTML = d.scores
+    .map(
+      (s) => `<div class="diag-item diag-${s.tone || 'none'}">
+        <div class="diag-top"><span>${esc(s.label)}</span><b>${s.value == null ? '—' : s.value}</b></div>
+        <div class="bar"><div class="bar-fill ${s.tone === 'good' ? '' : s.tone}" style="width:${s.value == null ? 0 : s.value}%"></div></div>
+        <small>${esc(s.text)}</small>
+      </div>`
+    )
+    .join('');
+  const issues = d.issues.slice(0, 7);
+  $('#diagIssues').innerHTML = issues.length
+    ? `<ul class="diag-list">${issues
+        .map((i) => `<li class="diag-issue ${i.severity}"><span class="dot"></span><div><b>${esc(i.title)}</b>${i.fix ? `<p>${esc(i.fix)}</p>` : ''}</div></li>`)
+        .join('')}</ul>`
+    : '<div class="empty">لا توجد ملاحظات. شغّل اختبار الاستجابة والسرعة وأضف شبكات الواي فاي للحصول على تشخيص كامل.</div>';
+}
+
+$('#btnDiagRefresh').addEventListener('click', () => {
+  renderDiagnose();
+  toast('حُدّث التشخيص');
 });
 
 // ---------------- Dashboard ----------------
@@ -869,6 +1419,7 @@ function updateDashboard() {
     headline.textContent = 'هناك ملاحظات تحتاج انتباهك';
     sub.textContent = 'افتح قسم التحليل الذكي لمعرفة المشاكل وطريقة إصلاحها خطوة بخطوة.';
   }
+  renderDiagnose();
 }
 
 window.addEventListener('online', updateDashboard);
@@ -912,15 +1463,20 @@ function init() {
   renderIpInfo();
   renderLatency();
   renderSpeed();
+  renderHistory();
+  initWifiScan();
   renderWifi();
   renderRoomFindings();
   renderUnknownDevices();
   renderRoomRisk();
+  renderDevices();
   renderAiSettings();
   renderAiReport();
+  renderChat();
   refreshServerAi();
   renderModemChecks();
   setCamUI(false);
+  initTools({ state, save, toast });
   updateDashboard();
 
   $('#btnConnInfo').addEventListener('click', () => {

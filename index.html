@@ -16,6 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/additions.css">
 </head>
 <body>
   <header class="topbar">
@@ -43,7 +44,9 @@
     <button class="tab active" data-tab="dashboard">لوحة التحكم</button>
     <button class="tab" data-tab="network">تحليل الشبكة</button>
     <button class="tab" data-tab="wifi">تحليل الترددات</button>
+    <button class="tab" data-tab="devices">الأجهزة</button>
     <button class="tab" data-tab="room">فحص الغرفة</button>
+    <button class="tab" data-tab="tools">الأدوات</button>
     <button class="tab" data-tab="ai">التحليل الذكي</button>
     <button class="tab" data-tab="modem">المودم والإعداد</button>
   </nav>
@@ -59,6 +62,7 @@
           <div class="hero-actions">
             <button class="btn primary" data-goto="network">فحص الشبكة</button>
             <button class="btn ghost" data-goto="wifi">تحليل الترددات</button>
+            <button class="btn ghost" data-goto="devices">فاحص الأجهزة</button>
             <button class="btn ghost" data-goto="room">فحص الغرفة</button>
           </div>
         </div>
@@ -86,6 +90,16 @@
           <span class="stat-value" id="dashModem">—</span>
           <span class="stat-foot" id="dashModemFoot">0 من 7 خطوات</span>
         </div>
+      </div>
+
+      <div class="card" id="diagCard">
+        <div class="card-head">
+          <h3>التشخيص الذكي الفوري</h3>
+          <div class="row"><span class="badge" id="diagHealth">بانتظار القياسات</span><button class="btn small ghost" id="btnDiagRefresh" type="button">تحديث</button></div>
+        </div>
+        <p class="muted small">يحوّل القياسات إلى درجة لكل استخدام، ثم يرتب المشاكل مع حل عملي لكل مشكلة.</p>
+        <div class="diag-grid" id="diagScores"></div>
+        <div id="diagIssues" class="diag-issues"></div>
       </div>
 
       <div class="card note">
@@ -126,7 +140,7 @@
             <h3>اختبار الاستجابة (Ping)</h3>
             <button class="btn small primary" id="btnLatency" type="button">تشغيل الاختبار</button>
           </div>
-          <p class="muted">يقيس زمن الاستجابة والتذبذب وفقدان الحزم لثلاثة خوادم.</p>
+          <p class="muted">يقيس زمن الاستجابة والتذبذب وفقدان الحزم لخمسة خوادم.</p>
           <div id="latencyResults" class="results"><div class="empty">لم يُشغّل الاختبار بعد.</div></div>
         </div>
         <div class="card">
@@ -134,9 +148,18 @@
             <h3>اختبار السرعة</h3>
             <button class="btn small primary" id="btnSpeed" type="button">تشغيل الاختبار</button>
           </div>
-          <p class="muted">تنزيل ورفع عبر خادم Cloudflare. قد يستغرق حتى 30 ثانية.</p>
+          <p class="muted">تنزيل ورفع عبر خادم Cloudflare مع قياس التأخير تحت التحميل (Bufferbloat). قد يستغرق حتى 30 ثانية.</p>
           <div id="speedResults" class="results"><div class="empty">لم يُشغّل الاختبار بعد.</div></div>
         </div>
+      </div>
+
+      <div class="card" id="historyCard">
+        <div class="card-head">
+          <h3>سجل القياسات ومقارنتها</h3>
+          <div class="row"><span class="badge info" id="historyCount">0 قياس</span><button class="btn small ghost" id="btnClearHistory" type="button">مسح السجل</button></div>
+        </div>
+        <p class="muted small">كل اختبار سرعة أو استجابة يُسجَّل تلقائياً لمقارنة أدائك مع الوقت.</p>
+        <div id="historyChart" class="history-chart"><div class="empty">لم تُجرَ قياسات بعد.</div></div>
       </div>
     </section>
 
@@ -145,6 +168,18 @@
       <div class="section-head">
         <h2>تحليل الترددات وأفضل قناة</h2>
         <p>أضف شبكات الواي فاي المحيطة (من تطبيق تحليل الواي فاي في هاتفك) وسنحسب أفضل قناة لراوترك.</p>
+      </div>
+
+      <div class="card" id="wifiScanCard">
+        <div class="card-head">
+          <h3>مسح شبكات الواي فاي الحقيقية</h3>
+          <div class="row"><span class="badge" id="wifiScanBadge">—</span></div>
+        </div>
+        <p class="muted small" id="wifiScanNote">جارٍ فحص إمكانية المسح المباشر...</p>
+        <div class="form-actions">
+          <button class="btn primary hidden" id="btnWifiScan" type="button">فحص شبكات الواي فاي الآن</button>
+          <button class="btn ghost hidden" id="btnWifiScanClear" type="button">مسح نتائج المسح</button>
+        </div>
       </div>
 
       <div class="grid-2 wide-left">
@@ -158,6 +193,7 @@
               <select id="wfBand">
                 <option value="2.4">2.4 GHz</option>
                 <option value="5">5 GHz</option>
+                <option value="6">6 GHz</option>
               </select>
             </label>
             <label>القناة
@@ -173,6 +209,7 @@
             <label>الأمان
               <select id="wfSecurity">
                 <option>WPA3</option>
+                <option>WPA2/WPA3</option>
                 <option selected>WPA2</option>
                 <option>WPA</option>
                 <option>WEP</option>
@@ -200,11 +237,160 @@
       </div>
 
       <div class="card">
+        <div class="card-head">
+          <h3>طيف القنوات — خريطة التداخل المرئية</h3>
+          <span class="badge info" id="spectrumCount">0 شبكة</span>
+        </div>
+        <p class="muted small">كل منحنى يمثل شبكة: ارتفاعه قوة إشارتها وعرضه مدى تداخلها. حيث تتراكب المنحنيات يحدث التداخل. الخط الأخضر هو أفضل قناة مقترحة.</p>
+        <h4 class="spec-title" dir="ltr">2.4 GHz</h4>
+        <div id="spectrum24" class="spectrum"></div>
+        <h4 class="spec-title" dir="ltr">5 GHz</h4>
+        <div id="spectrum5" class="spectrum"></div>
+        <h4 class="spec-title" id="specTitle6" dir="ltr">6 GHz</h4>
+        <div id="spectrum6" class="spectrum"></div>
+        <div id="spectrumLegend" class="spectrum-legend"></div>
+        <div class="muted small" id="wifiSourceNote"></div>
+      </div>
+
+      <div class="card">
         <h3>ازدحام القنوات — 2.4 GHz</h3>
         <div class="chart" id="chart24"></div>
         <h3 class="mt">ازدحام القنوات — 5 GHz</h3>
         <div class="chart" id="chart5"></div>
+        <h3 class="mt">ازدحام القنوات — 6 GHz</h3>
+        <div class="chart" id="chart6"></div>
         <div id="wifiAdvice" class="advice"></div>
+        <div id="wifiAudit" class="audit"></div>
+      </div>
+    </section>
+
+    <!-- الأجهزة المتصلة -->
+    <section class="panel" id="tab-devices">
+      <div class="section-head">
+        <h2>الأجهزة المتصلة بشبكتك</h2>
+        <p>من على شبكتي؟ الصق قائمة الأجهزة من لوحة الراوتر أو جدول ARP، وسنحدد الشركة المصنعة ونوع كل جهاز ونكشف المجهول.</p>
+      </div>
+
+      <div class="grid-2 wide-left">
+        <div class="card">
+          <div class="card-head">
+            <h3>قائمة الأجهزة</h3>
+            <button class="btn small ghost" id="btnDevicesDemo" type="button">بيانات تجريبية</button>
+          </div>
+          <textarea id="devicesInput" rows="9" dir="ltr" placeholder="192.168.1.5  3C:22:FB:AA:11:22  Galaxy-S23&#10;192.168.1.12  44:65:0D:1A:2B:3C  Hikvision-Camera" aria-label="قائمة الأجهزة"></textarea>
+          <div class="form-actions" style="margin-top:10px">
+            <button class="btn primary" id="btnDevicesAnalyze" type="button">حلّل الأجهزة</button>
+            <button class="btn ghost" id="btnDevicesClear" type="button">مسح</button>
+          </div>
+          <p class="muted small">تجد القائمة في لوحة الراوتر (Connected Devices أو DHCP Clients أو ARP Table) أو بأمر <code dir="ltr">arp -a</code>. كل سطر: عنوان IP ثم MAC ثم اسم الجهاز بأي ترتيب. يدعم التطبيق أجهزة أندرويد عبر Wi-Fi أيضاً: انسخ القائمة من لوحة الراوتر أو من تطبيقات فحص الشبكة.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>نتيجة التعرف</h3>
+            <div class="row"><span class="badge" id="devicesCount">0</span><span class="badge warn" id="devicesUnknownCount">0 مجهول</span></div>
+          </div>
+          <div id="devicesSummary" class="devices-summary"><div class="empty">لم تُحلّل أي قائمة بعد.</div></div>
+          <div class="form-actions" style="margin-top:10px"><button class="btn small ghost" id="btnDevicesToRoom" type="button">أضف المجهولة إلى فحص الغرفة</button></div>
+          <p class="muted small">التعرف تقديري: يعتمد على MAC (قاعدة IEEE OUI) واسم الجهاز. جهاز مجهول بلا اسم ولا شركة معروفة قد يكون جهازاً ذكياً أو كاميرا — تحقق منه يدوياً.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>الأجهزة المكتشفة</h3>
+          <span class="muted small">علّم الجهاز كموثوق لإخفاء تحذيره</span>
+        </div>
+        <div id="devicesList" class="devices-list"><div class="empty">لم تُحلّل أي قائمة بعد.</div></div>
+      </div>
+    </section>
+
+    <!-- الأدوات -->
+    <section class="panel" id="tab-tools">
+      <div class="section-head">
+        <h2>أدوات الشبكة</h2>
+        <p>أدوات تعمل من المتصفح مباشرة دون خادم: DNS مشفّر، حاسبة عناوين، موقع IP، فحص المنافذ المكشوفة، هوية MAC، وكلمات مرور قوية.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>استعلام DNS مشفّر (DoH)</h3><span class="badge info">يعمل عبر الإنترنت</span></div>
+          <p class="muted small">استعلم عن سجلات A وAAAA وMX وTXT وNS وCNAME وSOA وCAA، أو PTR لعنوان IP. عبر Google وCloudflare بدون تسريب لبياناتك.</p>
+          <div class="search-row">
+            <input id="toolDnsName" dir="ltr" placeholder="example.com أو 8.8.8.8" autocomplete="off" aria-label="اسم النطاق">
+            <select id="toolDnsType" aria-label="نوع السجل" style="max-width:120px">
+              <option value="A">A</option><option value="AAAA">AAAA</option><option value="MX">MX</option>
+              <option value="TXT">TXT</option><option value="NS">NS</option><option value="CNAME">CNAME</option>
+              <option value="SOA">SOA</option><option value="CAA">CAA</option><option value="PTR">PTR</option>
+            </select>
+            <button class="btn small primary" id="btnToolDns" type="button">استعلام</button>
+          </div>
+          <div id="toolDnsOut" class="results"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>حاسبة عناوين IPv4</h3><span class="badge info">دون إنترنت</span></div>
+          <p class="muted small">أدخل عنواناً مع البادئة أو القناع: 192.168.1.10/24 أو 10.0.0.5/255.255.0.0</p>
+          <div class="search-row">
+            <input id="toolSubnetInput" dir="ltr" value="192.168.1.10/24" placeholder="192.168.1.10/24" autocomplete="off" aria-label="عنوان IPv4">
+            <button class="btn small primary" id="btnToolSubnet" type="button">احسب</button>
+          </div>
+          <div id="toolSubnetOut" class="results"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>موقع عنوان IP</h3><button class="btn small ghost" id="btnToolGeoMine" type="button">استخدم عنواني الحالي</button></div>
+          <p class="muted small">اعرف الدولة والمدينة ومزود الخدمة والمنظمة لأي عنوان IP عام.</p>
+          <div class="search-row">
+            <input id="toolGeoIp" dir="ltr" placeholder="8.8.8.8 (اتركه فارغاً لعنوانك)" autocomplete="off" aria-label="عنوان IP">
+            <button class="btn small primary" id="btnToolGeo" type="button">اعرف الموقع</button>
+          </div>
+          <div id="toolGeoOut" class="results"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>فحص المنافذ والخدمات المكشوفة</h3><button class="btn small ghost" id="btnToolExposureMine" type="button">استخدم عنواني الحالي</button></div>
+          <p class="muted small">يفحص قاعدة Shodan InternetDB ليعرض المنافذ المفتوحة والثغرات المعروفة لعنوان IP عام. مؤشر مفيد لكشف ما هو مكشوف على الإنترنت.</p>
+          <div class="search-row">
+            <input id="toolExposureIp" dir="ltr" placeholder="8.8.8.8" autocomplete="off" aria-label="عنوان IP عام">
+            <button class="btn small primary" id="btnToolExposure" type="button">افحص العنوان</button>
+          </div>
+          <div id="toolExposureOut" class="results"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>هوية جهاز MAC</h3><span class="badge info">قاعدة IEEE OUI</span></div>
+          <p class="muted small">اكتب عنوان MAC لتعرف الشركة المصنعة ونوع الجهاز المحتمل، وهل العنوان عشوائي للخصوصية.</p>
+          <div class="search-row">
+            <input id="toolMacInput" dir="ltr" placeholder="50:C7:BF:12:34:56" autocomplete="off" aria-label="عنوان MAC">
+            <button class="btn small primary" id="btnToolMac" type="button">ابحث</button>
+          </div>
+          <div id="toolMacOut" class="results"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>مولّد كلمات مرور قوية</h3><span class="badge info">دون إنترنت</span></div>
+          <p class="muted small">كلمة مرور عشوائية قوية للواي فاي (WPA2/WPA3) أو للوحة الراوتر. تُولَّد على جهازك فقط.</p>
+          <div class="form-grid">
+            <label>الطول (8–64)
+              <input id="toolPwLen" type="number" min="8" max="64" value="16" dir="ltr">
+            </label>
+            <div class="pw-opts">
+              <label class="checkline"><input id="toolPwUpper" type="checkbox" checked><span>أحرف كبيرة</span></label>
+              <label class="checkline"><input id="toolPwDigits" type="checkbox" checked><span>أرقام</span></label>
+              <label class="checkline"><input id="toolPwSymbols" type="checkbox" checked><span>رموز</span></label>
+            </div>
+          </div>
+          <div class="form-actions" style="margin-top:10px">
+            <button class="btn small primary" id="btnToolPw" type="button">ولّد كلمة مرور</button>
+            <button class="btn small ghost" id="btnToolPwCopy" type="button">نسخ</button>
+          </div>
+          <div id="toolPwOut" class="results"></div>
+        </div>
       </div>
     </section>
 
@@ -327,7 +513,11 @@
           <label class="span-2">عنوان الخدمة (Base URL)
             <input id="aiBaseUrl" type="url" placeholder="https://coarena.ai/api/v1" dir="ltr">
           </label>
+          <label class="span-2">رابط وسيط اختياري (Relay) — لحل منع CORS على رابط GitHub Pages
+            <input id="aiRelay" type="url" placeholder="https://your-relay.workers.dev" dir="ltr">
+          </label>
         </div>
+        <p class="muted small">إن كان المزوّد يمنع طلبات المتصفح (CORS) على الرابط العام، استخدم تطبيق أندرويد APK (الطلبات تمر عبر أندرويد) أو انشر الوسيط المرفق في المستودع <code dir="ltr">relay/cloudflare-worker.js</code> وضع رابطه أعلاه.</p>
         <div class="form-actions">
           <button class="btn small primary" id="btnSaveAi" type="button">حفظ الإعدادات</button>
           <button class="btn small ghost" id="btnLoadModels" type="button">جلب النماذج المتاحة</button>
@@ -340,6 +530,27 @@
         </div>
         <p class="muted small" id="aiServerNote"></p>
         <div id="aiRemoteOut" class="report"><div class="empty">لم يُستخدم مزوّد خارجي بعد.</div></div>
+      </div>
+
+      <div class="card" id="aiChatCard">
+        <div class="card-head">
+          <h3>مساعد راصد — اسأل عن شبكتك</h3>
+          <div class="row"><span class="badge info" id="chatMode">مساعد محلي</span><button class="btn small ghost" id="btnChatClear" type="button">مسح المحادثة</button></div>
+        </div>
+        <p class="muted small">المساعد المحلي يعمل دون إنترنت ويجيب من بيانات فحصك. فعّل «الذكاء الاصطناعي الخارجي» بعد إضافة مفتاح API بالأسفل لأسئلة مفتوحة.</p>
+        <div class="chat-quick" id="chatQuick">
+          <button class="chip-btn" type="button" data-q="لماذا الإنترنت بطيء؟">لماذا الإنترنت بطيء؟</button>
+          <button class="chip-btn" type="button" data-q="هل شبكتي آمنة؟">هل شبكتي آمنة؟</button>
+          <button class="chip-btn" type="button" data-q="ما أفضل قناة واي فاي؟">ما أفضل قناة واي فاي؟</button>
+          <button class="chip-btn" type="button" data-q="هل توجد كاميرات مخفية؟">هل توجد كاميرات مخفية؟</button>
+          <button class="chip-btn" type="button" data-q="ما الأجهزة المتصلة بشبكتي؟">ما الأجهزة المتصلة بشبكتي؟</button>
+        </div>
+        <div id="chatLog" class="chat-log"></div>
+        <div class="chat-input-row">
+          <input id="chatInput" placeholder="اكتب سؤالك عن الشبكة..." autocomplete="off" aria-label="سؤالك">
+          <button class="btn small primary" id="btnChatSend" type="button">إرسال</button>
+        </div>
+        <label class="checkline small"><input id="chatUseAi" type="checkbox"><span>استخدم الذكاء الاصطناعي الخارجي (يتطلب مفتاح API محفوظاً)</span></label>
       </div>
     </section>
 
@@ -556,6 +767,20 @@
         navigator.serviceWorker.register('sw.js').catch(function () {});
       });
     }
+  </script>
+  <script src="js/capacitor.js"></script>
+  <script>
+    // تحميل نواة Capacitor وربط الإضافة الأصلية WifiScan (تعمل فقط داخل تطبيق أندرويد).
+    (function () {
+      try {
+        if (typeof capacitorExports !== 'undefined') {
+          if (!window.Capacitor) window.Capacitor = capacitorExports.Capacitor;
+          if (typeof capacitorExports.registerPlugin === 'function') {
+            window.RasedWifiScan = capacitorExports.registerPlugin('WifiScan');
+          }
+        }
+      } catch (e) {}
+    })();
   </script>
   <script type="module" src="js/app.js"></script>
 </body>

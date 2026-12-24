@@ -1,0 +1,153 @@
+/* ===== إضافات راصد 2: التشخيص، الطيف، الأجهزة، الأدوات، المحادثة ===== */
+
+/* ---------- التشخيص الذكي ---------- */
+.diag-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
+.diag-item {
+  background: rgba(255, 255, 255, .03);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.diag-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.diag-top span { font-size: .84rem; color: var(--muted); }
+.diag-top b { font-size: 1.3rem; font-weight: 800; direction: ltr; }
+.diag-item .bar { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.diag-item .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .4s ease; }
+.diag-item .bar-fill.warn { background: linear-gradient(90deg, var(--warn), #f59e0b); }
+.diag-item .bar-fill.bad { background: linear-gradient(90deg, #fb7185, var(--bad)); }
+.diag-item small { color: var(--muted); font-size: .76rem; }
+.diag-item.diag-good .diag-top b { color: var(--good); }
+.diag-item.diag-warn .diag-top b { color: var(--warn); }
+.diag-item.diag-bad .diag-top b { color: var(--bad); }
+.diag-item.diag-none .diag-top b { color: var(--muted); }
+
+.diag-issues { margin-top: 14px; }
+.diag-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.diag-issue {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 10px 13px; border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .025);
+}
+.diag-issue .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 8px; flex: 0 0 auto; background: var(--info); }
+.diag-issue b { font-size: .92rem; }
+.diag-issue p { margin: 3px 0 0; color: var(--muted); font-size: .84rem; line-height: 1.7; }
+.diag-issue.bad { border-color: rgba(248, 113, 113, .3); background: rgba(248, 113, 113, .05); }
+.diag-issue.bad .dot { background: var(--bad); box-shadow: 0 0 8px rgba(248, 113, 113, .5); }
+.diag-issue.warn { border-color: rgba(251, 191, 36, .25); background: rgba(251, 191, 36, .04); }
+.diag-issue.warn .dot { background: var(--warn); box-shadow: 0 0 8px rgba(251, 191, 36, .5); }
+.diag-issue.good .dot { background: var(--good); box-shadow: 0 0 8px rgba(52, 211, 153, .5); }
+
+/* ---------- سجل القياسات ---------- */
+.history-chart { margin-top: 10px; }
+.line-chart { width: 100%; height: auto; display: block; background: rgba(255, 255, 255, .02); border: 1px solid var(--border); border-radius: 14px; padding: 6px; }
+.history-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.history-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-bottom: 1px dashed rgba(148, 163, 184, .14); padding: 6px 0; }
+.history-row:last-child { border-bottom: 0; }
+.history-row b { font-size: .86rem; font-weight: 500; direction: rtl; }
+.bloat-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* ---------- طيف القنوات ---------- */
+.spec-title { margin: 16px 0 6px; font-size: .92rem; color: var(--accent); text-align: right; }
+.spectrum { background: rgba(6, 11, 20, .5); border: 1px solid var(--border); border-radius: 14px; padding: 6px; overflow: hidden; }
+.spectrum .empty { padding: 14px; }
+.spectrum-svg { width: 100%; height: auto; display: block; }
+.spectrum-svg path { transition: fill-opacity .2s; }
+.spectrum-svg path:hover { fill-opacity: .42; }
+.spectrum-legend { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.legend-group { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.legend-group > b { font-size: .82rem; color: var(--muted); min-width: 54px; padding-top: 3px; direction: ltr; text-align: right; }
+.legend-items { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--text); }
+.legend-item i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.legend-item small { color: var(--muted); direction: ltr; }
+.audit { margin-top: 14px; }
+.audit h4 { margin: 0 0 8px; }
+
+/* ---------- الأجهزة ---------- */
+.devices-summary { margin-top: 6px; }
+.type-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.type-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--border);
+  font-size: .8rem; color: var(--text);
+}
+.type-chip i {
+  font-style: normal; font-size: .68rem; font-weight: 700;
+  background: rgba(45, 212, 191, .16); color: var(--accent);
+  border-radius: 6px; padding: 1px 5px;
+}
+.type-chip b { color: var(--accent); }
+.devices-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.device-item {
+  display: flex; align-items: center; gap: 12px;
+  background: rgba(255, 255, 255, .03); border: 1px solid var(--border);
+  border-radius: 13px; padding: 10px 12px; flex-wrap: wrap;
+}
+.device-item.is-unknown { border-color: rgba(251, 191, 36, .4); background: rgba(251, 191, 36, .05); }
+.device-icon {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 11px;
+  display: grid; place-items: center;
+  background: linear-gradient(135deg, rgba(45, 212, 191, .2), rgba(56, 189, 248, .2));
+  color: var(--accent); font-size: .72rem; font-weight: 800;
+}
+.device-info { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.device-info b { font-size: .94rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wifi-meta .tag.ltr, .tag.ltr { direction: ltr; unicode-bidi: embed; }
+.wifi-meta .tag.good-tag { background: rgba(52, 211, 153, .16); color: var(--good); }
+
+/* ---------- الأدوات ---------- */
+.tool-answers { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.tool-answer {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: rgba(255, 255, 255, .03); border: 1px solid var(--border);
+  border-radius: 10px; padding: 7px 10px;
+}
+.tool-answer .tag { padding: 1px 8px; border-radius: 6px; background: rgba(56, 189, 248, .15); color: var(--accent2); font-size: .74rem; font-weight: 700; direction: ltr; }
+.tool-answer b { font-size: .86rem; font-weight: 500; word-break: break-all; flex: 1 1 160px; }
+.tool-answer small { color: var(--muted); font-size: .72rem; direction: ltr; }
+.tool-block { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tool-label { color: var(--muted); font-size: .84rem; }
+.chips .chip.good-chip { background: rgba(52, 211, 153, .14); color: var(--good); }
+.pw-box {
+  background: rgba(6, 11, 20, .7); border: 1px solid rgba(45, 212, 191, .35);
+  border-radius: 12px; padding: 14px; text-align: center;
+}
+.pw-box code { font-size: 1.15rem; letter-spacing: .5px; background: transparent; padding: 0; direction: ltr; word-break: break-all; }
+.pw-opts { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+
+/* ---------- المحادثة ---------- */
+.chat-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.chip-btn {
+  font-family: inherit; font-size: .82rem; color: var(--text);
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--border);
+  border-radius: 999px; padding: 5px 12px; cursor: pointer;
+  transition: border-color .2s, background .2s;
+}
+.chip-btn:hover { border-color: rgba(45, 212, 191, .45); background: rgba(45, 212, 191, .08); }
+.chat-log { display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow-y: auto; padding: 4px 2px; margin-bottom: 10px; }
+.chat-hint { color: var(--muted); font-size: .88rem; background: rgba(255, 255, 255, .025); border: 1px dashed var(--border); border-radius: 12px; padding: 12px; }
+.chat-msg { display: flex; flex-direction: column; gap: 3px; max-width: 92%; }
+.chat-msg.user { align-self: flex-start; align-items: flex-start; }
+.chat-msg.assistant { align-self: flex-end; align-items: flex-end; }
+.chat-bubble { white-space: pre-wrap; padding: 10px 14px; border-radius: 14px; font-size: .9rem; line-height: 1.8; }
+.chat-msg.user .chat-bubble { background: rgba(45, 212, 191, .14); border: 1px solid rgba(45, 212, 191, .3); color: var(--text); }
+.chat-msg.assistant .chat-bubble { background: rgba(15, 26, 44, .9); border: 1px solid var(--border); color: var(--text); }
+.chat-meta { color: var(--muted); font-size: .72rem; }
+.chat-input-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.chat-input-row input { flex: 1 1 auto; }
+
+/* ---------- استجابة ---------- */
+@media (max-width: 900px) {
+  .diag-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 600px) {
+  .diag-grid { grid-template-columns: repeat(2, 1fr); }
+  .device-item { align-items: flex-start; }
+  .chat-msg { max-width: 100%; }
+  .legend-group { flex-direction: column; gap: 4px; }
+}
