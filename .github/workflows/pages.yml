@@ -32,16 +32,30 @@ jobs:
       - name: Prepare web assets
         run: npm run prepare:www
 
+      - name: Check Pages enabled
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/pages")
+          echo "pages_status=$code"
+          if [ "$code" = "200" ]; then echo "enabled=1" >> "$GITHUB_OUTPUT"; else echo "enabled=0" >> "$GITHUB_OUTPUT"; fi
+
       - name: Configure Pages
+        if: steps.pages.outputs.enabled == '1'
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload Pages artifact
+        if: steps.pages.outputs.enabled == '1'
         uses: actions/upload-pages-artifact@v3
         with:
           path: www
 
       - name: Deploy to GitHub Pages
+        if: steps.pages.outputs.enabled == '1'
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Pages not enabled yet
+        if: steps.pages.outputs.enabled != '1'
+        run: echo "::warning::GitHub Pages is not enabled. Enable it in Settings > Pages > Source: GitHub Actions, then re-run this workflow."
