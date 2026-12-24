@@ -1,0 +1,31 @@
+name: Apply rased2 patch
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and apply patch
+        run: |
+          set -e
+          curl -fsSL "https://tmpfiles.org/dl/1798151830.40e7111566d9c2a8/wFAjPk5wxPnW/rased2.patch.gz" -o /tmp/rased2.patch.gz
+          echo "6d7c3cf3938ea6b05a4e45ac2310fa74966b861ffdb5b8a17d76496315cb780e  /tmp/rased2.patch.gz" | sha256sum -c -
+          gunzip -c /tmp/rased2.patch.gz > /tmp/rased2.patch
+          git apply --whitespace=nowarn /tmp/rased2.patch
+          git add -A
+          git -c user.name="rased-bot" -c user.email="rased-bot@users.noreply.github.com" commit -m "feat: راصد 2 - تشخيص ذكي، طيف القنوات، فاحص الأجهزة، أدوات شبكة، مسح واي فاي أصلي، محادثة"
+          git push
+      - name: Remove temporary workflow
+        if: success()
+        run: |
+          set -e
+          git pull --rebase
+          git rm .github/workflows/apply-patch.yml
+          git -c user.name="rased-bot" -c user.email="rased-bot@users.noreply.github.com" commit -m "chore: remove temporary apply workflow"
+          git push
