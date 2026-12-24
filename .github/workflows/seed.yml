@@ -28,10 +28,10 @@ jobs:
           set -euo pipefail
           cat seed1.b64 seed2.b64 seed3.b64 seed4.b64 seed5.b64 seed6.b64 seed7.b64 seed8.b64 seed9.b64 seed10.b64 | base64 -d > /tmp/src.br
           brotli -d -f /tmp/src.br -o /tmp/src.tar
-          ls -l /tmp/src.tar
           tar -xf /tmp/src.tar -C .
           ls -la
-          rm -f seed1.b64 seed2.b64 seed3.b64 seed4.b64 seed5.b64 seed6.b64 seed7.b64 seed8.b64 seed9.b64 seed10.b64 .github/workflows/seed.yml
+          rm -f .github/workflows/android.yml .github/workflows/pages.yml
+          rm -f seed1.b64 seed2.b64 seed3.b64 seed4.b64 seed5.b64 seed6.b64 seed7.b64 seed8.b64 seed9.b64 seed10.b64
           rm -f test-a.txt test-b.txt
       - name: Commit
         if: steps.check.outputs.ready == '1'
@@ -40,5 +40,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
+          git status --short
           git commit -m "Import Rased source"
           git push origin HEAD:main
