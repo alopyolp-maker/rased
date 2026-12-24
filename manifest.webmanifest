@@ -1,0 +1,19 @@
+{
+  "name": "راصد — تحليل الشبكة والترددات وفحص الخصوصية",
+  "short_name": "راصد",
+  "description": "تحليل الشبكة والاستجابة والسرعة، أفضل قناة واي فاي، فحص الغرفة، إعداد المودم، وتحليل ذكي. يعمل دون إنترنت.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#060b14",
+  "theme_color": "#060b14",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

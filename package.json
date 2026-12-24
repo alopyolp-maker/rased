@@ -1,0 +1,22 @@
+{
+  "name": "rased",
+  "version": "1.0.0",
+  "private": true,
+  "description": "راصد — تحليل الشبكة والترددات وفحص الخصوصية وإعداد المودم مع تحليل ذكي",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.mjs",
+    "icons": "node scripts/gen-icons.mjs",
+    "prepare:www": "node scripts/gen-icons.mjs && node scripts/prepare-www.mjs",
+    "android:add": "npm run prepare:www && npx cap add android && node scripts/patch-android.mjs",
+    "android:sync": "npm run prepare:www && npx cap sync android && node scripts/patch-android.mjs",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

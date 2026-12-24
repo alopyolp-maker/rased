@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>راصد — تحليل الشبكة والترددات وفحص الخصوصية</title>
+  <meta name="description" content="راصد: تحليل الشبكة والاستجابة والسرعة، أفضل قناة واي فاي، فحص الغرفة من الكاميرات المخفية، تحصين المودم، وتحليل ذكي.">
+  <meta name="theme-color" content="#060b14">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="راصد">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="9" opacity=".3"/>
+          <circle cx="12" cy="12" r="5"/>
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+          <path d="M12 3v3M21 12h-3M12 21v-3M3 12h3"/>
+        </svg>
+      </div>
+      <div>
+        <h1>راصد</h1>
+        <p>تحليل الشبكة والترددات وفحص الخصوصية</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnInstall" class="btn small primary hidden" type="button">تثبيت التطبيق</button>
+      <div class="net-pill" id="onlinePill"><span class="dot"></span><span id="onlineText">متصل</span></div>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="أقسام التطبيق">
+    <button class="tab active" data-tab="dashboard">لوحة التحكم</button>
+    <button class="tab" data-tab="network">تحليل الشبكة</button>
+    <button class="tab" data-tab="wifi">تحليل الترددات</button>
+    <button class="tab" data-tab="room">فحص الغرفة</button>
+    <button class="tab" data-tab="ai">التحليل الذكي</button>
+    <button class="tab" data-tab="modem">المودم والإعداد</button>
+  </nav>
+
+  <main>
+    <!-- لوحة التحكم -->
+    <section class="panel active" id="tab-dashboard">
+      <div class="hero card">
+        <div>
+          <span class="eyebrow">الحالة العامة</span>
+          <h2 id="dashHeadline">ابدأ بفحص شبكتك</h2>
+          <p id="dashSub">شغّل فحص الشبكة، ثم أضف شبكات الواي فاي القريبة، وبعدها افحص الغرفة.</p>
+          <div class="hero-actions">
+            <button class="btn primary" data-goto="network">فحص الشبكة</button>
+            <button class="btn ghost" data-goto="wifi">تحليل الترددات</button>
+            <button class="btn ghost" data-goto="room">فحص الغرفة</button>
+          </div>
+        </div>
+        <div class="score-ring" id="overallRing"><span id="overallScore">—</span><small>مؤشر الجاهزية</small></div>
+      </div>
+
+      <div class="grid-4">
+        <div class="card stat">
+          <span class="stat-label">الاستجابة</span>
+          <span class="stat-value" id="dashLatency">—</span>
+          <span class="stat-foot" id="dashLatencyFoot">لم يُختبر بعد</span>
+        </div>
+        <div class="card stat">
+          <span class="stat-label">سرعة التنزيل</span>
+          <span class="stat-value" id="dashSpeed">—</span>
+          <span class="stat-foot" id="dashSpeedFoot">لم يُختبر بعد</span>
+        </div>
+        <div class="card stat">
+          <span class="stat-label">مخاطر الغرفة</span>
+          <span class="stat-value" id="dashRoom">—</span>
+          <span class="stat-foot" id="dashRoomFoot">لم يُفحص بعد</span>
+        </div>
+        <div class="card stat">
+          <span class="stat-label">أمان المودم</span>
+          <span class="stat-value" id="dashModem">—</span>
+          <span class="stat-foot" id="dashModemFoot">0 من 7 خطوات</span>
+        </div>
+      </div>
+
+      <div class="card note">
+        <h3>ما يستطيعه المتصفح وما لا يستطيعه</h3>
+        <p>هذا التطبيق يعمل داخل المتصفح. لذلك يقيس الاستجابة والسرعة ويحلل بيانات الواي فاي التي تدخلها، ويستخدم كاميرا جهازك للمسح البصري.</p>
+        <p>لا يستطيع المتصفح قراءة إشارات الواي فاي أو موجات الراديو مباشرة. انسخ أسماء الشبكات وقنواتها من تطبيق تحليل الواي فاي في هاتفك وأدخلها في قسم «تحليل الترددات».</p>
+        <p>قسم «المودم والإعداد» يعمل دون إنترنت عند تشغيل التطبيق محلياً عبر <code dir="ltr">node server.mjs</code>: يكتشف المودم ونوعه، يقرأ إعدادات OpenWrt (ومنها KT708 بنظام OpenWrt)، ويولّد خطة إعداد وسكربت تطبيق. كل ما يحتاجه هو اتصال جهازك بشبكة المودم فقط.</p>
+      </div>
+    </section>
+
+    <!-- تحليل الشبكة -->
+    <section class="panel" id="tab-network">
+      <div class="section-head">
+        <h2>تحليل الشبكة</h2>
+        <p>قياسات حقيقية من متصفحك: حالة الاتصال، الاستجابة، والسرعة.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>معلومات الاتصال</h3>
+            <button class="btn small" id="btnConnInfo" type="button">تحديث</button>
+          </div>
+          <dl class="kv" id="connInfo"></dl>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>معلومات مزود الخدمة</h3>
+            <button class="btn small primary" id="btnIpInfo" type="button">جلب معلومات IP</button>
+          </div>
+          <dl class="kv" id="ipInfo"><div class="empty">اضغط «جلب معلومات IP» لمعرفة عنوانك ومزود الخدمة.</div></dl>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>اختبار الاستجابة (Ping)</h3>
+            <button class="btn small primary" id="btnLatency" type="button">تشغيل الاختبار</button>
+          </div>
+          <p class="muted">يقيس زمن الاستجابة والتذبذب وفقدان الحزم لثلاثة خوادم.</p>
+          <div id="latencyResults" class="results"><div class="empty">لم يُشغّل الاختبار بعد.</div></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>اختبار السرعة</h3>
+            <button class="btn small primary" id="btnSpeed" type="button">تشغيل الاختبار</button>
+          </div>
+          <p class="muted">تنزيل ورفع عبر خادم Cloudflare. قد يستغرق حتى 30 ثانية.</p>
+          <div id="speedResults" class="results"><div class="empty">لم يُشغّل الاختبار بعد.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- تحليل الترددات -->
+    <section class="panel" id="tab-wifi">
+      <div class="section-head">
+        <h2>تحليل الترددات وأفضل قناة</h2>
+        <p>أضف شبكات الواي فاي المحيطة (من تطبيق تحليل الواي فاي في هاتفك) وسنحسب أفضل قناة لراوترك.</p>
+      </div>
+
+      <div class="grid-2 wide-left">
+        <div class="card">
+          <h3>إضافة شبكة</h3>
+          <form id="wifiForm" class="form-grid">
+            <label>اسم الشبكة (SSID)
+              <input id="wfSsid" required placeholder="مثال: Router-5G">
+            </label>
+            <label>النطاق
+              <select id="wfBand">
+                <option value="2.4">2.4 GHz</option>
+                <option value="5">5 GHz</option>
+              </select>
+            </label>
+            <label>القناة
+              <select id="wfChannel"></select>
+            </label>
+            <label>قوة الإشارة
+              <select id="wfSignal">
+                <option value="-45">قوية جداً (-45 dBm)</option>
+                <option value="-65" selected>متوسطة (-65 dBm)</option>
+                <option value="-80">ضعيفة (-80 dBm)</option>
+              </select>
+            </label>
+            <label>الأمان
+              <select id="wfSecurity">
+                <option>WPA3</option>
+                <option selected>WPA2</option>
+                <option>WPA</option>
+                <option>WEP</option>
+                <option>بدون حماية</option>
+              </select>
+            </label>
+            <label>عرض القناة
+              <select id="wfWidth"></select>
+            </label>
+            <div class="form-actions">
+              <button class="btn primary" type="submit">إضافة الشبكة</button>
+              <button class="btn ghost" type="button" id="btnDemoWifi">بيانات تجريبية</button>
+              <button class="btn ghost" type="button" id="btnClearWifi">مسح الكل</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>الشبكات المضافة</h3>
+            <span id="wifiCount" class="badge">0</span>
+          </div>
+          <div id="wifiList" class="wifi-list"><div class="empty">لا توجد شبكات بعد.</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>ازدحام القنوات — 2.4 GHz</h3>
+        <div class="chart" id="chart24"></div>
+        <h3 class="mt">ازدحام القنوات — 5 GHz</h3>
+        <div class="chart" id="chart5"></div>
+        <div id="wifiAdvice" class="advice"></div>
+      </div>
+    </section>
+
+    <!-- فحص الغرفة -->
+    <section class="panel" id="tab-room">
+      <div class="section-head">
+        <h2>فحص الغرفة</h2>
+        <p>مسح بصري بكاميرا جهازك، وقائمة فحص للمخاطر، ومراجعة أجهزة الراوتر.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>المسح البصري بالأشعة تحت الحمراء</h3>
+            <span class="badge" id="camStatus">الكاميرا متوقفة</span>
+          </div>
+          <div class="cam-wrap">
+            <video id="camVideo" playsinline muted></video>
+            <div class="cam-placeholder" id="camPlaceholder">شغّل الكاميرا ثم وجّهها نحو الغرفة. جرّب وضع «كشف IR» لرؤية نقاط بنفسجية أو بيضاء من كاميرات مخفية.</div>
+          </div>
+          <div class="cam-controls">
+            <button class="btn primary" id="btnCamStart" type="button">تشغيل الكاميرا</button>
+            <button class="btn ghost" id="btnCamStop" type="button" disabled>إيقاف</button>
+            <button class="btn ghost" id="btnCamShot" type="button" disabled>حفظ صورة</button>
+          </div>
+          <div class="seg" id="camFilters">
+            <button class="seg-btn active" data-filter="normal" type="button">عادي</button>
+            <button class="seg-btn" data-filter="ir" type="button">كشف IR</button>
+            <button class="seg-btn" data-filter="contrast" type="button">تباين عالٍ</button>
+          </div>
+          <div class="meter">
+            <span>سطوع الصورة</span>
+            <div class="bar"><div class="bar-fill" id="lumaFill"></div></div>
+            <span id="lumaVal">—</span>
+          </div>
+          <p class="muted small">هذا مساعد بصري وليس كاشفاً مؤكداً. بعض الكاميرات لا تظهر فيها الأشعة تحت الحمراء. جرّب أيضاً الكاميرا الأمامية للهاتف.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>نتائج الفحص</h3>
+            <span class="badge good" id="roomLevel">منخفض</span>
+          </div>
+          <div class="checklist" id="roomFindings"></div>
+          <label class="field-label" for="unknownDevices">أجهزة غير معروفة في قائمة الراوتر (جهاز في كل سطر)</label>
+          <textarea id="unknownDevices" rows="3" placeholder="مثال: Xiaomi-Camera-2A3F&#10;unknown-device-01"></textarea>
+          <div id="unknownChips" class="chips"></div>
+          <div class="meter">
+            <span>مستوى الخطر</span>
+            <div class="bar"><div class="bar-fill" id="roomRiskFill"></div></div>
+            <span id="roomRiskVal">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>خطوات الفحص العملية</h3>
+        <ol class="steps">
+          <li><b>المسح البصري:</b> أطفئ الأنوار وأغلق الستائر. شغّل وضع «كشف IR» وحرّك الكاميرا ببطء على المرايا، أجهزة الدخان، الشواحن، الساعات، والفتحات. ابحث عن نقطة بنفسجية أو بيضاء ثابتة.</li>
+          <li><b>فحص الراوتر:</b> ادخل إلى لوحة الراوتر (الروابط في قسم «إعدادات المودم») وافتح قائمة الأجهزة المتصلة. أي جهاز لا تعرفه أضفه في الخانة المجاورة.</li>
+          <li><b>كاشف RF:</b> عند الشك، استخدم كاشف موجات لاسلكية. مرّره ببطء قرب الأجهزة المشبوهة وافصل الكهرباء عنها واحداً تلو الآخر.</li>
+          <li><b>الأجهزة المشبوهة:</b> افحص الهدايا، أجهزة الإنذار، كاميرات الدخان، وخلف المرايا بحثاً عن عدسات صغيرة أو بطاريات أو أسلاك غريبة.</li>
+          <li><b>الشبكة:</b> إن وجدت جهازاً مجهولاً، غيّر كلمة مرور الواي فاي وكلمة مرور الراوتر فوراً، ثم راقب القائمة مرة أخرى.</li>
+        </ol>
+        <p class="small muted">لا يمكن للمتصفح اكتشاف الكاميرات أو موجات الراديو بنفسه. هذه الأدوات تساعدك على الفحص المنهجي وتجمع النتائج للتحليل الذكي.</p>
+      </div>
+    </section>
+
+    <!-- التحليل الذكي -->
+    <section class="panel" id="tab-ai">
+      <div class="section-head">
+        <h2>التحليل الذكي</h2>
+        <p>يجمع نتائج الفحوصات ويحوّلها إلى تقرير عربي مع توصيات.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>تقرير المحرك المحلي</h3>
+          <div class="row">
+            <button class="btn primary" id="btnAnalyzeLocal" type="button">تحليل النتائج</button>
+            <button class="btn ghost" id="btnCopyReport" type="button">نسخ التقرير</button>
+          </div>
+        </div>
+        <p class="muted small">يعمل دون إنترنت أو مفاتيح. يحلل القيم والقواعد الأمنية ويعطي تقريراً فورياً.</p>
+        <div id="aiReport" class="report"><div class="empty">اضغط «تحليل النتائج» لإنشاء التقرير.</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>محرك ذكاء اصطناعي خارجي (اختياري)</h3>
+          <div class="row">
+            <span class="badge" id="aiServerBadge">مزوّد الخادم: غير مهيأ</span>
+            <span class="badge" id="aiCfgStatus">غير مهيأ</span>
+          </div>
+        </div>
+        <p class="muted small">يدعم صيغتين: OpenAI (chat/completions) وAnthropic (messages). اختر مزوّداً جاهزاً ثم أدخل المفتاح. يبقى المفتاح في متصفحك فقط ولا يُحفظ في ملفات المشروع. قد تمنع بعض الخدمات الطلبات من المتصفح بسبب سياسة CORS؛ في هذه الحالة استخدم مزوّد الخادم المحلي.</p>
+        <details id="aiSettingsBox">
+          <summary>إعدادات المزوّد</summary>
+          <div class="form-grid">
+            <label>المزوّد الجاهز
+              <select id="aiPreset">
+                <option value="coarena-openai">Coarena — متوافق مع OpenAI</option>
+                <option value="coarena-anthropic">Coarena — متوافق مع Anthropic</option>
+                <option value="grok-anthropic">100miliongrok — متوافق مع Anthropic</option>
+                <option value="openai">OpenAI الرسمي</option>
+                <option value="custom">مخصص</option>
+              </select>
+            </label>
+            <label>صيغة الواجهة
+              <select id="aiFormat">
+                <option value="openai">OpenAI (chat/completions)</option>
+                <option value="anthropic">Anthropic (messages)</option>
+              </select>
+            </label>
+            <label>عنوان الخدمة (Base URL)
+              <input id="aiBaseUrl" type="url" placeholder="https://coarena.ai/api/v1" dir="ltr">
+            </label>
+            <label>اسم النموذج
+              <input id="aiModel" list="aiModelList" placeholder="جلب النماذج أو اكتب الاسم" dir="ltr" autocomplete="off">
+              <datalist id="aiModelList"></datalist>
+            </label>
+            <label>المفتاح (API Key)
+              <input id="aiKey" type="password" placeholder="الصق مفتاحك هنا" dir="ltr" autocomplete="off">
+            </label>
+            <div class="form-actions">
+              <button class="btn small ghost" id="btnLoadModels" type="button">جلب النماذج المتاحة</button>
+              <button class="btn small primary" id="btnSaveAi" type="button">حفظ</button>
+              <button class="btn small primary" id="btnAnalyzeRemote" type="button">تحليل بالذكاء الاصطناعي الخارجي</button>
+              <button class="btn small ghost" id="btnAnalyzeServer" type="button">تحليل عبر مزوّد الخادم المحلي</button>
+            </div>
+          </div>
+          <p class="muted small">لاستخدام المزوّد دون إدخال المفتاح في المتصفح: شغّل <code dir="ltr">node server.mjs</code> مع متغيرات البيئة <code dir="ltr">RASED_AI_FORMAT</code> و<code dir="ltr">RASED_AI_BASE_URL</code> و<code dir="ltr">RASED_AI_MODEL</code> و<code dir="ltr">RASED_AI_KEY</code>، أو استخدم <code dir="ltr">ANTHROPIC_AUTH_TOKEN</code> و<code dir="ltr">ANTHROPIC_BASE_URL</code> و<code dir="ltr">ANTHROPIC_MODEL</code>. لا تُحفظ المفاتيح في ملفات المشروع.</p>
+        </details>
+        <p class="muted small" id="aiServerNote"></p>
+        <div id="aiRemoteOut" class="report"><div class="empty">لم يُستخدم مزوّد خارجي بعد.</div></div>
+      </div>
+    </section>
+
+    <!-- المودم والإعداد -->
+    <section class="panel" id="tab-modem">
+      <div class="section-head">
+        <h2>المودم والإعداد</h2>
+        <p>اكتشف المودم واعرف نوعه وعنوان دخوله، اقرأ إعداداته، وبرمجه بخطة جاهزة — كل ذلك يعمل دون إنترنت عند تشغيل الوكيل المحلي.</p>
+      </div>
+
+      <div class="card" id="modemConnCard">
+        <div class="card-head">
+          <h3>الاتصال بالمودم وكشف نوعه</h3>
+          <div class="row">
+            <span class="badge" id="agentBadge">جارٍ الفحص...</span>
+            <span class="badge info">يعمل دون إنترنت</span>
+          </div>
+        </div>
+        <p class="muted small" id="agentNote">جارٍ فحص الوكيل المحلي...</p>
+        <div id="gatewayLine" class="gateway-line"></div>
+        <div class="search-row">
+          <input id="modemIp" dir="ltr" placeholder="192.168.1.1 أو 192.168.1.254" inputmode="decimal" aria-label="عنوان IP للمودم">
+          <button class="btn small ghost" id="btnProbeModem" type="button">فحص العنوان</button>
+          <button class="btn small primary" id="btnDiscoverModem" type="button">اكتشاف المودم تلقائياً</button>
+        </div>
+        <div id="modemProbeOut" class="results"></div>
+        <p class="muted small">عناوين شائعة: TP-Link وD-Link غالباً 192.168.0.1 أو 192.168.1.1؛ وKT708 غالباً 192.168.1.254 أو 192.168.1.1؛ وOpenWrt غالباً 192.168.1.1.</p>
+      </div>
+
+      <div class="card" id="modemReadCard">
+        <div class="card-head">
+          <h3>قراءة إعدادات المودم (OpenWrt / KT708)</h3>
+          <button class="btn small primary" id="btnReadModem" type="button">قراءة الإعدادات</button>
+        </div>
+        <p class="muted small">يسجّل الدخول إلى OpenWrt عبر الشبكة المحلية ويقرأ نوع الاتصال (PPPoE أو DHCP أو IP ثابت) والشبكات الحالية.</p>
+        <div class="form-grid three">
+          <label>عنوان المودم
+            <input id="owIp" dir="ltr" placeholder="192.168.1.1" autocomplete="off">
+          </label>
+          <label>اسم المستخدم
+            <input id="owUser" dir="ltr" value="root" autocomplete="off">
+          </label>
+          <label>كلمة المرور
+            <input id="owPass" type="password" dir="ltr" placeholder="اتركها فارغة إن لم توجد" autocomplete="off">
+          </label>
+        </div>
+        <div id="modemReadOut" class="results"><div class="empty">لم تُقرأ الإعدادات بعد.</div></div>
+      </div>
+
+      <div class="card" id="modemWizardCard">
+        <div class="card-head">
+          <h3>معالج إعداد المودم وبرمجته</h3>
+          <div class="row"><span class="badge info">يحفظ في المتصفح</span><span class="badge info">يعمل دون إنترنت</span></div>
+        </div>
+        <p class="muted small">اختر الخيارات ثم اضغط «إنشاء الخطة». يحفظ التطبيق اختياراتك ويولّد سكربت OpenWrt وخطوات إعداد تناسب نوع المودم: TP-Link، D-Link، KT708، OpenWrt، أو راوتر عام.</p>
+
+        <div class="wiz-grid">
+          <div class="wiz-step">
+            <h4>1. دور الجهاز</h4>
+            <label>وظيفة المودم
+              <select id="mwMode">
+                <option value="router">راوتر رئيسي — يتصل بالإنترنت ويوزعه</option>
+                <option value="ap">نقطة وصول (AP) — يوسّع شبكة سلكية</option>
+                <option value="repeater">مكرر لاسلكي (Repeater / CPE) — يلتقط شبكة واي فاي موجودة</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="wiz-step" id="mwWanGroup">
+            <h4>2. اتصال الإنترنت (WAN)</h4>
+            <label>نوع الاتصال
+              <select id="mwWanProto">
+                <option value="dhcp">DHCP تلقائي (الأكثر شيوعاً)</option>
+                <option value="pppoe">PPPoE — اسم مستخدم وكلمة مرور</option>
+                <option value="static">IP ثابت</option>
+              </select>
+            </label>
+            <div id="mwPppoeFields" class="sub-fields">
+              <label>اسم مستخدم PPPoE
+                <input id="mwPppoeUser" placeholder="من مزود الخدمة" autocomplete="off">
+              </label>
+              <label>كلمة مرور PPPoE
+                <input id="mwPppoePass" type="password" placeholder="من مزود الخدمة" autocomplete="off">
+              </label>
+            </div>
+            <div id="mwStaticFields" class="sub-fields hidden">
+              <label>عنوان IP الثابت
+                <input id="mwStaticIp" dir="ltr" placeholder="192.168.100.2" autocomplete="off">
+              </label>
+              <label>البوابة (Gateway)
+                <input id="mwStaticGw" dir="ltr" placeholder="192.168.100.1" autocomplete="off">
+              </label>
+              <label>قناع الشبكة
+                <input id="mwStaticMask" dir="ltr" value="255.255.255.0" autocomplete="off">
+              </label>
+              <label>DNS
+                <input id="mwStaticDns" dir="ltr" placeholder="1.1.1.1, 8.8.8.8" autocomplete="off">
+              </label>
+            </div>
+          </div>
+
+          <div class="wiz-step hidden" id="mwUpGroup">
+            <h4>2. شبكة المصدر (للمكرر اللاسلكي)</h4>
+            <label>اسم شبكة المصدر (SSID)
+              <input id="mwUpSsid" placeholder="اسم شبكة المودم الرئيسي" autocomplete="off">
+            </label>
+            <label>نوع شبكة المصدر
+              <select id="mwUpType">
+                <option value="protected">محمية بكلمة مرور</option>
+                <option value="open">مفتوحة بدون كلمة مرور</option>
+              </select>
+            </label>
+            <div id="mwUpKeyField" class="sub-fields">
+              <label>كلمة مرور شبكة المصدر
+                <input id="mwUpKey" type="password" placeholder="كلمة مرور الواي فاي الحالية" autocomplete="off">
+              </label>
+            </div>
+            <label class="checkline">
+              <input id="mwUpHidden" type="checkbox">
+              <span>شبكة المصدر مخفية (تحتاج كتابة الاسم يدوياً)</span>
+            </label>
+          </div>
+
+          <div class="wiz-step">
+            <h4>3. شبكة الواي فاي الجديدة</h4>
+            <label>اسم الشبكة (SSID)
+              <input id="mwSsid" placeholder="مثال: Home-WiFi" autocomplete="off">
+            </label>
+            <div id="mwKeyField" class="sub-fields">
+              <label>كلمة المرور (8 أحرف على الأقل)
+                <input id="mwKey" type="password" placeholder="كلمة مرور قوية" autocomplete="off">
+              </label>
+            </div>
+            <label>نوع الأمان
+              <select id="mwSecurity">
+                <option value="WPA2">WPA2</option>
+                <option value="WPA3">WPA3</option>
+                <option value="WPA2/WPA3">WPA2/WPA3 معاً</option>
+                <option value="مفتوحة">بدون كلمة مرور (غير مستحسن)</option>
+              </select>
+            </label>
+            <div class="sub-fields two">
+              <label>النطاق
+                <select id="mwBand">
+                  <option value="auto">تلقائي</option>
+                  <option value="2.4">2.4 GHz</option>
+                  <option value="5">5 GHz</option>
+                </select>
+              </label>
+              <label>القناة
+                <select id="mwChannel"></select>
+              </label>
+              <label>عرض القناة
+                <select id="mwWidth"></select>
+              </label>
+            </div>
+            <label class="checkline">
+              <input id="mwHidden" type="checkbox">
+              <span>إخفاء اسم الشبكة (SSID مخفي)</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn primary" id="btnBuildPlan" type="button">إنشاء الخطة</button>
+          <button class="btn ghost" id="btnBestChannels" type="button">تحميل أفضل قناة من تحليل الترددات</button>
+        </div>
+        <div id="modemPlanOut" class="report"><div class="empty">لم تُنشأ خطة بعد. اختر الخيارات ثم اضغط «إنشاء الخطة».</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>فتح لوحة الراوتر</h3>
+          <p class="muted">جرّب العناوين التالية. إن لم يفتح أحدها، استخدم «اكتشاف المودم تلقائياً» في الأعلى.</p>
+          <div class="router-links">
+            <a class="btn ghost" href="http://192.168.1.1" target="_blank" rel="noopener">192.168.1.1</a>
+            <a class="btn ghost" href="http://192.168.1.254" target="_blank" rel="noopener">192.168.1.254</a>
+            <a class="btn ghost" href="http://192.168.0.1" target="_blank" rel="noopener">192.168.0.1</a>
+            <a class="btn ghost" href="http://192.168.8.1" target="_blank" rel="noopener">192.168.8.1</a>
+            <a class="btn ghost" href="http://10.0.0.1" target="_blank" rel="noopener">10.0.0.1</a>
+          </div>
+          <p class="muted small">بيانات الدخول الافتراضية عادة admin/admin أو admin/password، وهي مطبوعة على ملصق أسفل الراوتر. غيّرها فوراً.</p>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>قائمة تحصين المودم</h3>
+            <span class="badge" id="modemProgress">0 / 7</span>
+          </div>
+          <div class="checklist" id="modemChecks"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>أفضل إعدادات للتردد</h3>
+        <ul class="tips">
+          <li><b>2.4 GHz:</b> اختر القناة التي يوصي بها قسم «تحليل الترددات» (غالباً 1 أو 6 أو 11) بعرض 20 MHz. مدى أطول لكن سرعة أقل وتداخل أكثر.</li>
+          <li><b>5 GHz:</b> اختر قناة من 36–48 أو 149–161 بعرض 80 MHz إن كانت غير مزدحمة. سرعة أعلى ومدى أقصر.</li>
+          <li><b>6 GHz:</b> متاح في أجهزة Wi-Fi 6E/7، قنوات نظيفة وسرعة عالية مع مدى أقصر جداً.</li>
+          <li><b>اسم موحد:</b> اجعل اسم الشبكتين متطابقاً (Band Steering) لتنتقل أجهزتك تلقائياً إلى التردد الأفضل.</li>
+          <li><b>الأمان:</b> استخدم WPA2 أو WPA3 مع كلمة مرور طويلة، وأوقف WPS.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>راصد أداة مساعدة للفحص المنهجي. لا يمكن لأي تطبيق ويب الجزم بوجود كاميرا مخفية. عند الشك الجدي، استعن بفني مختص.</p>
+  </footer>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
