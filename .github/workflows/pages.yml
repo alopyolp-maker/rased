@@ -58,4 +58,6 @@ jobs:
 
       - name: Pages not enabled yet
         if: steps.pages.outputs.enabled != '1'
-        run: echo "::warning::GitHub Pages is not enabled. Enable it in Settings > Pages > Source: GitHub Actions, then re-run this workflow."
+        run: |
+          echo "WARNING - GitHub Pages is not enabled for this repository."
+          echo "Open Settings > Pages, select Source GitHub Actions, then re-run this workflow."
