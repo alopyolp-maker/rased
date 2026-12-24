@@ -1,0 +1,13 @@
+{
+  "appId": "com.rased.app",
+  "appName": "راصد",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}
